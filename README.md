@@ -45,15 +45,17 @@ Built by [AI Exponent LLC](https://aiexponent.com). Apache 2.0. Runs entirely of
 
 ## Quick Start
 
-> **Using 1.2.1 or earlier to gate a deployment? Read this first.** An independent review found ways a screen can exit `0` when it should not. Release 1.3.0 will fix them. Until then:
+> **If you use 1.2.1 or earlier to gate a deployment, read this first.** An independent review of the published 1.2.1 package found ways a screen can exit `0` when it should not. We plan to fix the unanswered-question, ruleset and `--fail-on` problems below in 1.3.0. The quick screen will still match keywords; the plan is to label it a preview. Until then:
 >
-> - **Screen a YAML declaration, not free text.** The quick screen (`--describe`) matches English keywords and misses systems described in other words.
-> - **Answer the questions before you rely on a result.** Fill in the `influence` questions for points (a) and (b) and the `scope` questions. The starter from `litmus init`, screened untouched, exits `0`.
+> - **Screen a YAML declaration, not free text.** The quick screen (`--describe`) matches English keywords and misses systems described in different words.
+> - **Do not pass a file and `--describe` together.** The file is ignored.
+> - **Answer the questions before you rely on a result.** Fill in all the `influence` questions, for points (a) and (b), and every `scope` question that applies to your system. If you screen the `litmus init` starter without filling it in, the run exits `0`.
 > - **Pass a custom ruleset with `--ruleset` on every run.** `litmus use-ruleset` does not change what `litmus screen` uses. Only `litmus --version` reads the saved selection.
+> - **Test a custom ruleset on a system you know is prohibited.** A rule with a broken expression is skipped without an error, and `litmus verify-ruleset` does not catch it.
 > - **Check the spelling of `--fail-on`.** An unknown value such as `redd`, or uppercase `RED`, raises no error, and the run exits `0` even on a RED verdict.
-> - **Exit code `0` is not an approval or a legal clearance.**
+> - **Do not treat exit code `0` as an approval or a legal clearance.**
 >
-> Affected versions: every release from 1.0.0 to 1.2.1, each reproduced on the published package. The `influence` and `scope` questions exist only in 1.2.0 and 1.2.1.
+> Affected versions: every release from 1.0.0 to 1.2.1. We reproduced the problems on the published packages. The `influence` and `scope` questions exist only in 1.2.0 and 1.2.1.
 
 ```bash
 pip install litmus-screener   # the brand is "LitmusAI"; the PyPI distribution is "litmus-screener"
@@ -137,7 +139,7 @@ graph TB
 - **Deterministic by Design**: Same input + same ruleset = identical output, guaranteed across platforms.
 - **Zero Network Calls (NFR-8)**: 100% offline execution. No telemetry, no telemetry pings, no crash reports. Your architecture and prompts never leave your local machine (enforced in CI via `pytest-socket`).
 - **Cryptographic Tamper-Evidence**: Generates a canonical RFC 8785 SHA-256 digest on every report. Verify report integrity anytime via `litmus verify <report>`.
-- **Bring-Your-Own-Ruleset (BYO)**: Legal counsel can author, sign, and distribute custom rulesets. Pass the file with `--ruleset` on each `litmus screen` run, and the report's provenance line shows `(SIGNED by: <signer>)` in place of `UNREVIEWED`. In 1.2.1, `litmus use-ruleset` does not change what `screen` uses: without `--ruleset`, `screen` runs the bundled ruleset.
+- **Bring-Your-Own-Ruleset (BYO)**: Legal counsel can author and distribute custom rulesets. Pass the file with `--ruleset` on each `litmus screen` run. In 1.2.1, `litmus use-ruleset` does not change what `screen` uses: without `--ruleset`, `screen` runs the bundled ruleset. If the file has a signature block, the report's provenance line reads `(SIGNED by: <signer> · <date> · signature verified)` in place of `UNREVIEWED`. LitmusAI checks only that the block is well formed. It does not check the signature, the signer or the review, so do not read that line as proof of a legal review.
 - **Multi-Format Export**: Native support for rich console output, machine-readable JSON, Markdown documentation, and SARIF 2.1.0.
 
 ---
