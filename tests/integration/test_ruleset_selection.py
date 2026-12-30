@@ -61,7 +61,7 @@ def versions(folder: Path, tmp_path: Path) -> dict[str, str]:
     info_output = litmus("ruleset-info").stdout
     return {
         "screen": json.loads(single.read_text())["ruleset_version"],
-        "portfolio": json.loads(batch.read_text())[0]["ruleset_version"],
+        "portfolio": json.loads(batch.read_text())["ruleset"]["ruleset_version"],
         "--version": version_output.split("ruleset_version: ")[1].splitlines()[0],
         "ruleset-info": info_output.split("Ruleset version: ")[1].splitlines()[0],
     }

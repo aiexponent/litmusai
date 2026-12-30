@@ -27,13 +27,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Clear points are no longer results. Their verdicts are in the run property `category_verdicts`, next to `screening_status` and `not_screened`.
   - A screen that is not complete adds one warning, `litmusai/screening-status`, that names what is missing. Previews and reports from before 1.3 get it too.
 - **The Markdown export shows the evidence.** The screening status, the verdict, the ruleset and where it came from are at the top, then what is still open. Every amber or red point has a section with its rationale, rules, citations, declared facts, open questions and next steps. Text from a declaration or a ruleset prints as written and cannot add a line, a heading or a link.
+- **`litmus portfolio` accounts for every file and exits 2 when one cannot be screened.** It used to exit 0 and leave the file out of the JSON.
+  - `--output` writes an object, no longer an array: `portfolio_version`, the `ruleset` used, `counts`, and one entry in `files` for every file, with its `path`, a `status` of `screened` or `error`, and the `report` or the `error`. Read `.files[].report` where you read `.[]`. The schema is in the package as `portfolio-report.schema.json`.
+  - The table has a Status column, and the totals follow it. Files are in order of name.
+  - The help text says that subfolders are not scanned and that the command applies no threshold.
 - **`litmus screen` exits 4 when the screen is incomplete** and `--fail-on` is `red` (the default) or `amber`, unless the threshold is met, which still exits 1. Exit 0 from a declaration file now means a complete screen below the threshold. `--fail-on none` still exits 0. Pipelines that passed with unanswered `influence` questions will now fail: answer all five questions. `not_sure` counts as an answer.
 - **`--fail-on` accepts `red`, `amber` or `none`, in any letter case, and refuses anything else** with exit code 2. A typing error used to switch the gate off.
 - **`litmus screen` takes exactly one input.** A file together with `--describe`, neither of them, or a blank description exits 2. The file used to be ignored when both were given.
 - The six files in `examples/` answer the `influence` questions, so each is a complete screen. Their verdicts are the same.
 - The `litmus init` template says what the screen needs to be complete.
 - With `--quiet`, a screen that is not complete prints its status on stderr.
-- When `litmus screen` or `litmus export` fails, the error says that no report was written, and whether a file from an earlier run is at the `--output` path.
+- When `litmus screen`, `litmus export` or `litmus portfolio` fails, the error says that no report was written, and whether a file from an earlier run is at the `--output` path.
 - **Every failure is one line that says what is wrong and how to fix it, with exit code 2.** A missing output folder or an invalid ruleset used to print a Python traceback and exit 1, the code for "threshold met". An unexpected internal error also exits 2.
 - Files are read and written as UTF-8 on every platform. On Windows, earlier versions used the system code page.
 - The lowest supported typer version is 0.12.4 (was 0.12).

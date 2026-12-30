@@ -13,7 +13,7 @@ import jsonschema
 import pytest
 from pydantic import BaseModel
 
-from litmusai.models import Ruleset, ScreeningReport, SystemDescription
+from litmusai.models import PortfolioReport, Ruleset, ScreeningReport, SystemDescription
 
 SCHEMA_DIR = Path(__file__).resolve().parents[2] / "src" / "litmusai" / "_data" / "schemas"
 
@@ -27,6 +27,7 @@ def _load_schema(name: str) -> dict[str, Any]:
 _SCHEMAS: dict[str, type[BaseModel]] = {
     "system-description.schema.json": SystemDescription,
     "screening-report.schema.json": ScreeningReport,
+    "portfolio-report.schema.json": PortfolioReport,
     "ruleset.schema.json": Ruleset,
 }
 

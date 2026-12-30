@@ -132,6 +132,25 @@ class Screener:
         self._ruleset = ruleset
         self._provenance = provenance
 
+    def provenance(self) -> RulesetProvenance:
+        """What every report says about the ruleset."""
+        ruleset, signature = self._ruleset, self._ruleset.signature
+        signer_name = signature.signer_name if signature else None
+        signed_date = signature.signed_date if signature else None
+        return RulesetProvenance(
+            ruleset_version=ruleset.ruleset_version,
+            regulation=ruleset.regulation,
+            effective_date=ruleset.effective_date,
+            signer_name=signer_name,
+            signed_date=signed_date,
+            signature_status="declared" if signature else "unsigned",
+            display_label=provenance_label(
+                ruleset.ruleset_version, signer_name, signed_date, self._provenance.bundled
+            ),
+            source=self._provenance.source,
+            path=self._provenance.path,
+        )
+
     def screen(
         self,
         system: SystemDescription,
@@ -245,10 +264,6 @@ class Screener:
                 if question.field != RULESET_FIELD:
                     question.declaration_line = line_of(question.field)
 
-        sig = self._ruleset.signature
-        signer_name = sig.signer_name if sig else None
-        signed_date = sig.signed_date if sig else None
-
         return ScreeningReport(
             report_version=REPORT_VERSION,
             ruleset_version=self._ruleset.ruleset_version,
@@ -267,22 +282,7 @@ class Screener:
                 screening_status=screening_status(questions, preview=preview),
                 not_screened=unscreened,
             ),
-            ruleset_provenance=RulesetProvenance(
-                ruleset_version=self._ruleset.ruleset_version,
-                regulation=self._ruleset.regulation,
-                effective_date=self._ruleset.effective_date,
-                signer_name=signer_name,
-                signed_date=signed_date,
-                signature_status="declared" if sig else "unsigned",
-                display_label=provenance_label(
-                    self._ruleset.ruleset_version,
-                    signer_name,
-                    signed_date,
-                    self._provenance.bundled,
-                ),
-                source=self._provenance.source,
-                path=self._provenance.path,
-            ),
+            ruleset_provenance=self.provenance(),
             disclaimers=_DISCLAIMERS,
             overrides_applied=[],
             declaration_path=declaration_path,

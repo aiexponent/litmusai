@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any
 
 from litmusai.errors import InputError
@@ -111,6 +111,11 @@ def write_text(path: Path, text: str) -> None:
         raise InputError(context, str(exc), "remove the characters named above.") from exc
 
 
+def path_text(path: PurePath) -> str:
+    """A path as a report can hold it. Bytes in a name that are not UTF-8 show as escapes."""
+    return path.as_posix().encode("utf-8", "backslashreplace").decode("utf-8")
+
+
 def repository_path(path: Path) -> str:
     """The path a report carries: never absolute, always with forward slashes.
 
@@ -120,11 +125,11 @@ def repository_path(path: Path) -> str:
     resolved = path.resolve()
     for folder in resolved.parents:
         if (folder / ".git").exists():  # a file, not a folder, in worktrees and submodules
-            return resolved.relative_to(folder).as_posix()
+            return path_text(resolved.relative_to(folder))
     try:
         current = Path.cwd().resolve()
     except OSError:  # the current folder was deleted
-        return resolved.name
+        return path_text(PurePath(resolved.name))
     if resolved.is_relative_to(current):
-        return resolved.relative_to(current).as_posix()
-    return resolved.name
+        return path_text(resolved.relative_to(current))
+    return path_text(PurePath(resolved.name))

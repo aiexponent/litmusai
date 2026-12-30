@@ -250,6 +250,9 @@ class TestRepositoryPath:
         path = write(repository / "my systems", BASE)
         monkeypatch.chdir(repository)
         assert repository_path(path) == "my systems/system.yaml"
+        assert repository_path(repository / "a\udcff.yaml") == "a\\udcff.yaml", (
+            "a name that is not UTF-8 must still fit in a report"
+        )
         other = repository.parent / "other"
         other.mkdir()
         monkeypatch.chdir(other)

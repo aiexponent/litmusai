@@ -1,5 +1,12 @@
 """Public model re-exports for litmusai.models."""
 
+from litmusai.models.portfolio import (
+    FailedFile,
+    FileError,
+    PortfolioCounts,
+    PortfolioReport,
+    ScreenedFile,
+)
 from litmusai.models.report import (
     CategoryResult,
     Citation,
@@ -29,18 +36,23 @@ __all__ = [
     "Citation",
     "DeclaredFact",
     "DeploymentContext",
+    "FailedFile",
+    "FileError",
     "GenerativeMedia",
     "GenerativeMediaSafeguards",
     "Influence",
     "Metadata",
     "OpenQuestion",
     "OverrideEntry",
+    "PortfolioCounts",
+    "PortfolioReport",
     "ReportSummary",
     "Rule",
     "Ruleset",
     "RulesetProvenance",
     "RulesetSignature",
     "Scope",
+    "ScreenedFile",
     "ScreeningReport",
     "SubjectPopulation",
     "SystemDescription",

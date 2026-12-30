@@ -568,6 +568,8 @@ class TestNoUnqualifiedClear:
         rows = {line.split("│")[1].strip(): line for line in table.splitlines() if ".yaml" in line}
         assert "CLEAR (not a pass)" in rows["open.yaml"]
         assert "not a pass" not in rows["done.yaml"]
+        assert " INCOMPLETE " in rows["open.yaml"]
+        assert " COMPLETE " in rows["done.yaml"]
 
     @pytest.mark.parametrize("columns", ["1", "15", "20", "24", "40", "60", "80"])
     @pytest.mark.parametrize("arguments", [["{}"], ["--describe", "We sort invoices by date."]])

@@ -178,12 +178,14 @@ class TestDeclarations:
         folder.mkdir()
         (folder / "good.yaml").write_text(DECLARATION)
         (folder / "bad.yaml").write_text(DECLARATION + "colour: blue\nsize: 1\n")
-        code, stdout, _ = run("portfolio", folder)
+        code, stdout, stderr = run("portfolio", folder)
         flat = " ".join(stdout.replace("\u2502", " ").split())
         assert "colour" in flat
         assert "1 more" in flat
         assert "Invoice" in flat
-        assert code == 0
+        assert code == 2
+        assert "1 of 2 files could not be screened" in stderr.splitlines()[0]
+        assert stderr.splitlines()[1].startswith("  bad.yaml: ")
 
     @pytest.mark.parametrize("args", [["screen"], ["screen", "--describe", ""]])
     def test_nothing_to_screen(self, args: list[str]) -> None:

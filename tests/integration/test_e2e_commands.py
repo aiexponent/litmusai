@@ -502,21 +502,21 @@ class TestE2ECommands:
         for name in expected_system_names:
             assert name in result.stdout, f"Expected system name {name!r} in portfolio output"
 
-    def test_portfolio_output_writes_json_array(self, tmp_path: Path) -> None:
-        """--output flag on portfolio writes a JSON array of individual reports."""
+    def test_portfolio_output_writes_json_object(self, tmp_path: Path) -> None:
+        """--output flag on portfolio writes an object with one entry per file."""
         out_file = tmp_path / "portfolio.json"
         result = _run("portfolio", str(_PORTFOLIO_DIR), "--output", str(out_file))
         assert result.returncode == 0, result.stderr
         assert out_file.exists()
-        reports = json.loads(out_file.read_text())
-        assert isinstance(reports, list)
-        assert len(reports) == len(_EXPECTED_VERDICTS)
+        portfolio = json.loads(out_file.read_text())
+        assert portfolio["portfolio_version"] == "1.0"
+        assert len(portfolio["files"]) == len(_EXPECTED_VERDICTS)
 
     def test_portfolio_output_contains_expected_verdicts(self, tmp_path: Path) -> None:
         """Portfolio JSON output matches expected verdicts for each fixture."""
         out_file = tmp_path / "portfolio.json"
         _run("portfolio", str(_PORTFOLIO_DIR), "--output", str(out_file))
-        reports = json.loads(out_file.read_text())
+        reports = [file["report"] for file in json.loads(out_file.read_text())["files"]]
         # Build map: system name → verdict
         verdict_map = {r["system"]["name"]: r["summary"]["overall_verdict"] for r in reports}
         # Spot-check a selection of systems
