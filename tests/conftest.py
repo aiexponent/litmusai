@@ -9,9 +9,25 @@ NFR-8 gate.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def isolated_home(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """Point the home folder at an empty one, for this process and for subprocesses.
+
+    `litmus use-ruleset` saves a selection under the home folder. Without this,
+    a selection saved by the developer would change test results.
+    """
+    home = tmp_path_factory.mktemp("home")
+    for variable in ("HOME", "USERPROFILE", "XDG_CONFIG_HOME", "APPDATA"):
+        monkeypatch.setenv(variable, str(home))
+    return home
 
 
 @pytest.fixture
