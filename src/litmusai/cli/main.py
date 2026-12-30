@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import sys
 import traceback
 from typing import Any
@@ -28,7 +29,10 @@ class LitmusGroup(TyperGroup):
     show_traceback = False
 
     def main(self, *args: Any, **kwargs: Any) -> Any:
-        self.show_traceback = False
+        if isinstance(sys.stdout, io.TextIOWrapper):
+            # A name the output encoding lacks (cp1252 on Windows) prints escaped;
+            # it must not turn a finished screen into an error.
+            sys.stdout.reconfigure(errors="backslashreplace")
         try:
             return super().main(*args, **kwargs)
         except LitmusError as exc:

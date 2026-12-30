@@ -26,7 +26,9 @@ def _unreviewed(bundled: bool) -> str:
 
 @app.command(name="use-ruleset")
 def use_ruleset(
-    path: Path | None = typer.Argument(None, help="Path to a custom ruleset JSON file."),
+    path: Path | None = typer.Argument(
+        None, help="Path to a custom ruleset JSON file.", readable=False
+    ),
     reset: bool = typer.Option(
         False, "--reset", help="Remove the saved ruleset and use the bundled one again."
     ),
@@ -62,7 +64,7 @@ def use_ruleset(
 
 @app.command(name="verify-ruleset")
 def verify_ruleset(
-    path: Path = typer.Argument(..., help="Path to a ruleset JSON file to check."),
+    path: Path = typer.Argument(..., help="Path to a ruleset JSON file to check.", readable=False),
 ) -> None:
     """Check a ruleset's structure and rule expressions. Does not check signatures."""
     ruleset = load_ruleset(path)
@@ -83,7 +85,9 @@ def verify_ruleset(
 
 @app.command(name="ruleset-info")
 def ruleset_info(
-    path: Path | None = typer.Argument(None, help="Path to a specific ruleset (or show active)."),
+    path: Path | None = typer.Argument(
+        None, help="Path to a specific ruleset (or show active).", readable=False
+    ),
 ) -> None:
     """Show provenance of the active or specified ruleset."""
     resolved = resolve_ruleset(path)

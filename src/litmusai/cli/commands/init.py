@@ -8,7 +8,8 @@ import typer
 
 from litmusai.cli.main import app
 from litmusai.errors import InputError
-from litmusai.files import write_text
+from litmusai.files import exists, write_text
+from litmusai.wording import plain
 
 _TEMPLATE = """\
 # LitmusAI System Description
@@ -166,14 +167,15 @@ def init(
         "--output",
         "-o",
         help="Path for the generated system description file.",
+        readable=False,
     ),
     force: bool = typer.Option(False, "--force", "-f", help="Overwrite if file exists."),
 ) -> None:
     """Create a starter system.yaml template."""
-    if output.exists() and not force:
+    if not force and exists(output):
         raise InputError(
             f"writing {output}", "the file already exists", "pass --force to overwrite it."
         )
 
     write_text(output, _TEMPLATE)
-    typer.echo(f"Created {output}. Edit it, then run: litmus screen {output}")
+    typer.echo(f"Created {plain(output)}. Edit it, then run: litmus screen {plain(output)}")

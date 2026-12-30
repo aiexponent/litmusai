@@ -84,13 +84,24 @@ class TestRepeatedKeys:
         assert "the key 'outputs' on line 13" in result.stderr
 
     def test_every_repeated_key_is_listed(self, tmp_path: Path) -> None:
-        path = write(tmp_path, BASE + "name: a\nversion: b\nname: c\n")
+        path = write(
+            tmp_path, BASE + "name: a\nversion: b\nname: c\nscope: {role: both,\n  role: both}\n"
+        )
         with pytest.raises(InputError) as caught:
             load_declaration(path)
         lines = caught.value.lines()
         assert "'name' on line 13" in lines[0]
         assert "'version' on line 14" in lines[1]
         assert "'name' on line 15" in lines[2]
+        assert "'scope.role' on line 17" in lines[3]
+
+    def test_nested_and_outer_repeats_are_in_file_order(self, tmp_path: Path) -> None:
+        path = write(tmp_path, BASE + "  emotion_inferences: false\nname: a\n")
+        with pytest.raises(InputError) as caught:
+            load_declaration(path)
+        lines = caught.value.lines()
+        assert "'outputs.emotion_inferences' on line 13" in lines[0]
+        assert "'name' on line 14" in lines[1]
 
     def test_same_key_in_different_blocks_is_fine(self, tmp_path: Path) -> None:
         path = write(tmp_path, BASE + "inputs: {other: a}\ndeployment_context: {other: b}\n")
@@ -186,3 +197,9 @@ class TestRepositoryPath:
         monkeypatch.chdir(other)
         assert repository_path(path) == "system.yaml"
         assert repository_path(Path("../repo/my systems/system.yaml")) == "system.yaml"
+
+        def gone() -> Path:
+            raise FileNotFoundError(2, "No such file or directory")
+
+        monkeypatch.setattr(Path, "cwd", gone)
+        assert repository_path(path) == "system.yaml"

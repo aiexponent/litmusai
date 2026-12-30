@@ -13,25 +13,38 @@ from litmusai.cli.render import console, print_ruleset, safe
 from litmusai.declarations import load_declaration
 from litmusai.engine.screener import Provenance, Screener
 from litmusai.errors import InputError, LitmusError
-from litmusai.files import write_text
+from litmusai.files import list_folder, write_text
 from litmusai.rulesets import resolve_ruleset
+from litmusai.wording import plain
+
+
+def _one_cell(exc: LitmusError) -> str:
+    """The problem, its first detail and how many more there are."""
+    text = ": ".join([exc.problem, *exc.details[:1]])
+    more = len(exc.details) - 1
+    return f"{text} (and {more} more)" if more > 0 else text
 
 
 @app.command()
 def portfolio(
-    directory: Path = typer.Argument(..., help="Directory containing system.yaml files."),
-    output: Path | None = typer.Option(None, "--output", "-o", help="Write portfolio JSON report."),
+    directory: Path = typer.Argument(
+        ..., help="Directory containing system.yaml files.", readable=False
+    ),
+    output: Path | None = typer.Option(
+        None, "--output", "-o", help="Write portfolio JSON report.", readable=False
+    ),
     ruleset_path: Path | None = typer.Option(
-        None, "--ruleset", help="Path to custom ruleset JSON."
+        None, "--ruleset", help="Path to custom ruleset JSON.", readable=False
     ),
 ) -> None:
     """Screen all system.yaml files in a directory."""
     resolved = resolve_ruleset(ruleset_path)
     screener = Screener(resolved.ruleset, Provenance(bundled=resolved.bundled))
 
-    if not directory.is_dir():
-        raise InputError(f"reading {directory}", "folder not found", "pass a folder.")
-    yaml_files = sorted(directory.glob("*.yaml")) + sorted(directory.glob("*.yml"))
+    entries = list_folder(directory)
+    yaml_files = [
+        entry for suffix in (".yaml", ".yml") for entry in entries if entry.suffix.lower() == suffix
+    ]
     if not yaml_files:
         raise InputError(
             f"reading {directory}",
@@ -64,10 +77,10 @@ def portfolio(
             )
             results.append(json.loads(report.model_dump_json()))
         except LitmusError as exc:
-            table.add_row(safe(yf.name), "ERROR", f"[red]{safe(exc.problem)}[/red]", "-", "-")
+            table.add_row(safe(yf.name), "ERROR", f"[red]{safe(_one_cell(exc))}[/red]", "-", "-")
 
     console.print(table)
 
     if output:
         write_text(output, json.dumps(results, indent=2) + "\n")
-        typer.echo(f"Portfolio report written to {output}")
+        typer.echo(f"Portfolio report written to {plain(output)}")

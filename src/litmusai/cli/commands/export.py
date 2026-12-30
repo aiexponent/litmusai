@@ -10,13 +10,13 @@ import typer
 from litmusai.cli.main import app
 from litmusai.errors import InputError
 from litmusai.files import read_json, write_text
-from litmusai.wording import unchecked_signature_note
+from litmusai.wording import plain, unchecked_signature_note
 
 
 @app.command(name="export")
 def export_cmd(
-    report_path: Path = typer.Argument(..., help="Path to a LitmusAI JSON report."),
-    output: Path = typer.Option(..., "--output", "-o", help="Output file path."),
+    report_path: Path = typer.Argument(..., help="Path to a LitmusAI JSON report.", readable=False),
+    output: Path = typer.Option(..., "--output", "-o", help="Output file path.", readable=False),
     fmt: str = typer.Option(
         "json",
         "--format",
@@ -56,4 +56,4 @@ def export_cmd(
         text = json.dumps(to_sarif(report_data), indent=2) + "\n"
 
     write_text(output, text)
-    typer.echo(f"Exported to {output} ({fmt_clean})")
+    typer.echo(f"Exported to {plain(output)} ({fmt_clean})")

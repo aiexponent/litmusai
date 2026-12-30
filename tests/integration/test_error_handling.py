@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import typer.main
 from typer.testing import CliRunner
 
 from litmusai.categories import DEFAULT_RULESET_PATH
@@ -143,6 +145,31 @@ class TestDeclarations:
         path = tmp_path / "bom.yaml"
         path.write_bytes(b"\xef\xbb\xbf" + DECLARATION.encode())
         assert run("screen", path, "--fail-on", "none")[0] == 0
+        ruleset = tmp_path / "bom.json"
+        ruleset.write_bytes(b"\xef\xbb\xbf" + DEFAULT_RULESET_PATH.read_bytes())
+        assert run("verify-ruleset", ruleset)[0] == 0
+
+    @pytest.mark.parametrize("value", ["!!timestamp x", "!!bool maybe", "!!int ''"])
+    def test_python_internals_are_not_shown(self, value: str, tmp_path: Path) -> None:
+        path = tmp_path / "tag.yaml"
+        path.write_text(DECLARATION + f"mitigations: {value}\n")
+        outcome = run("screen", path)
+        assert_clean_error(outcome, "a value does not fit the type given for it")
+
+    def test_describe_text_that_is_not_utf8(self) -> None:
+        assert_clean_error(run("screen", "--describe", "bad \udcff"), "not valid UTF-8")
+
+    def test_portfolio_shows_what_is_wrong_and_goes_on(self, tmp_path: Path) -> None:
+        folder = tmp_path / "systems"
+        folder.mkdir()
+        (folder / "good.yaml").write_text(DECLARATION)
+        (folder / "bad.yaml").write_text(DECLARATION + "colour: blue\nsize: 1\n")
+        code, stdout, _ = run("portfolio", folder)
+        flat = " ".join(stdout.replace("\u2502", " ").split())
+        assert "colour" in flat
+        assert "1 more" in flat
+        assert "Invoice" in flat
+        assert code == 0
 
     @pytest.mark.parametrize("args", [["screen"], ["screen", "--describe", ""]])
     def test_nothing_to_screen(self, args: list[str]) -> None:
@@ -151,6 +178,33 @@ class TestDeclarations:
     def test_portfolio_folder(self, tmp_path: Path) -> None:
         assert_clean_error(run("portfolio", tmp_path / "gone"), "folder not found")
         assert_clean_error(run("portfolio", tmp_path), "no .yaml or .yml files")
+
+
+def _refuse(*_: object, **__: object) -> None:
+    raise PermissionError(13, "Permission denied")
+
+
+class TestRefusedByTheSystem:
+    def test_init(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(Path, "exists", _refuse)
+        outcome = run("init", "-o", tmp_path / "x.yaml")
+        assert_clean_error(outcome, "Error writing", "permission denied")
+
+    def test_portfolio(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(Path, "iterdir", _refuse)
+        assert_clean_error(run("portfolio", tmp_path), "Error reading", "permission denied")
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file permissions")
+    def test_unreadable_file(self, declaration: Path) -> None:
+        declaration.chmod(0)
+        if os.access(declaration, os.R_OK):
+            pytest.skip("root reads every file")
+        assert_clean_error(run("screen", declaration), "Error reading", "permission denied")
+        assert_clean_error(run("verify-ruleset", declaration), "permission denied")
+
+    def test_name_too_long(self) -> None:
+        assert_clean_error(run("init", "-o", "x" * 5000))
+        assert_clean_error(run("portfolio", "x" * 5000))
 
 
 class TestOutputs:
@@ -217,6 +271,13 @@ class TestDebugOption:
         assert stderr.startswith("Error: unexpected KeyError: ")
         assert "litmus --debug <command>" in stderr
         assert "Traceback" in run("--debug", "screen", declaration)[2]
+
+    def test_debug_does_not_stay_on(self, capsys: pytest.CaptureFixture[str]) -> None:
+        command = typer.main.get_command(app)
+        for args, shown in ((["--debug", "debug", "gone"], True), (["debug", "gone"], False)):
+            with pytest.raises(SystemExit):
+                command.main(args)
+            assert ("Traceback" in capsys.readouterr().err) is shown
 
     def test_through_the_real_process(self, tmp_path: Path) -> None:
         command = [sys.executable, "-m", "litmusai", "screen", str(tmp_path / "gone.yaml")]

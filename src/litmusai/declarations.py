@@ -21,6 +21,7 @@ _YAML_ERRORS = (
     TypeError,
     LookupError,
     AttributeError,
+    OverflowError,
     RecursionError,
 )
 
@@ -31,7 +32,11 @@ def _yaml_problem(exc: Exception) -> str:
         mark = exc.problem_mark
         where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
         return f"not valid YAML: {exc.problem}{where}"
-    return f"not valid YAML: {exc}"
+    if isinstance(exc, (yaml.YAMLError, ValueError)):
+        return f"not valid YAML: {exc}"
+    if isinstance(exc, RecursionError):
+        return "not usable YAML: it is nested too deeply"
+    return "not valid YAML: a value does not fit the type given for it"
 
 
 @dataclass(frozen=True, slots=True)

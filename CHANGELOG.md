@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `use-ruleset`, `verify-ruleset` and `ruleset-info` use the same wording.
   - Reports written by 1.0.0 to 1.2.1 still load. Markdown and SARIF exports of them carry the new label.
 - `litmus verify` says that the check covers the declared input only.
-- Values taken from a ruleset, such as the signer name, print as plain text on one line.
+- Text taken from a file, such as a signer or system name, prints as written and on one line.
 
 ### Fixed
 

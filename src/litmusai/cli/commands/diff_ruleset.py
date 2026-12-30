@@ -59,7 +59,11 @@ def _render_human(diff: RulesetDiff) -> None:
         meta_table.add_column("Old")
         meta_table.add_column("New")
         for change in diff.metadata_changes:
-            meta_table.add_row(change.field, _truncate(change.old), _truncate(change.new))
+            # A signer is never cut: the cut would remove "(declared)".
+            limit = 10_000 if change.field == "signature_signer" else 60
+            meta_table.add_row(
+                change.field, _truncate(change.old, limit), _truncate(change.new, limit)
+            )
         console.print(meta_table)
 
     if diff.added_rules:
@@ -122,14 +126,10 @@ def _render_human(diff: RulesetDiff) -> None:
 @app.command(name="diff-ruleset")
 def diff_ruleset_cmd(
     old: Path = typer.Argument(
-        ...,
-        help="Path to the older ruleset JSON file.",
-        exists=False,
+        ..., help="Path to the older ruleset JSON file.", exists=False, readable=False
     ),
     new: Path = typer.Argument(
-        ...,
-        help="Path to the newer ruleset JSON file.",
-        exists=False,
+        ..., help="Path to the newer ruleset JSON file.", exists=False, readable=False
     ),
     output_format: str = typer.Option(
         "human",

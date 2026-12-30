@@ -83,6 +83,10 @@ def every_output(ruleset: Path, tmp_path: Path) -> dict[str, str]:
         result = litmus(*args)
         assert result.exit_code in (0, 1), result.output
         outputs[name] = result.output
+    batch = tmp_path / "portfolio.json"
+    litmus("portfolio", RED.parent, "--ruleset", ruleset, "-o", batch)
+    reports = json.loads(batch.read_text(encoding="utf-8"))
+    outputs["portfolio-json"] = json.dumps([r["ruleset_provenance"] for r in reports])
     for fmt in ("markdown", "sarif", "json"):
         target = tmp_path / f"export.{fmt}"
         assert litmus("export", report, "-f", fmt, "-o", target).exit_code == 0
@@ -147,8 +151,12 @@ def test_unsigned_custom_ruleset_is_not_called_ours(unsigned: Path, tmp_path: Pa
     assert "ruleset_signer" not in outputs["--version"]
 
 
-def test_bundled_ruleset_keeps_its_label() -> None:
-    assert f"Ruleset: {BUNDLED}\n" in litmus("screen", RED).stdout
+def test_bundled_ruleset_keeps_its_label(tmp_path: Path) -> None:
+    single, batch = tmp_path / "r.json", tmp_path / "p.json"
+    assert f"Ruleset: {BUNDLED}\n" in litmus("screen", RED, "-o", single).stdout
+    assert f"Ruleset: {BUNDLED}\n" in litmus("portfolio", RED.parent, "-o", batch).stdout
+    reports = [json.loads(single.read_text()), *json.loads(batch.read_text())]
+    assert {r["ruleset_provenance"]["display_label"] for r in reports} == {BUNDLED}
     assert "Status: UNREVIEWED: internal panel authored" in litmus("ruleset-info").stdout
 
 

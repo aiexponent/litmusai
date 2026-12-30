@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import typer
+from pydantic import ValidationError
 from rich.table import Table
 
 from litmusai.cli.main import app
@@ -24,6 +25,7 @@ from litmusai.models.system import (
     SystemOutputs,
 )
 from litmusai.rulesets import ResolvedRuleset, resolve_ruleset
+from litmusai.wording import plain
 
 _VERDICT_STYLE = {
     "clear": "[green]CLEAR[/green]",
@@ -269,21 +271,23 @@ def _print_summary(report_data: dict, resolved: ResolvedRuleset) -> None:  # typ
 
 @app.command()
 def screen(
-    path: Path | None = typer.Argument(None, help="Path to system.yaml."),
+    path: Path | None = typer.Argument(None, help="Path to system.yaml.", readable=False),
     describe: str | None = typer.Option(
         None,
         "--describe",
         "-d",
         help="Quick screen from free text (no YAML needed).",
     ),
-    output: Path | None = typer.Option(None, "--output", "-o", help="Write JSON report to file."),
+    output: Path | None = typer.Option(
+        None, "--output", "-o", help="Write JSON report to file.", readable=False
+    ),
     fail_on: str = typer.Option(
         "red",
         "--fail-on",
         help="Exit non-zero on this verdict or worse. Options: red, amber, none.",
     ),
     ruleset_path: Path | None = typer.Option(
-        None, "--ruleset", help="Path to custom ruleset JSON."
+        None, "--ruleset", help="Path to custom ruleset JSON.", readable=False
     ),
     quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress table output."),
 ) -> None:
@@ -292,7 +296,12 @@ def screen(
     screener = Screener(resolved.ruleset, Provenance(bundled=resolved.bundled))
 
     if describe:
-        system = _quickscreen_to_system(describe)
+        try:
+            system = _quickscreen_to_system(describe)
+        except ValidationError as exc:
+            raise InputError(
+                "in options", "the --describe text is not valid UTF-8", "correct the text."
+            ) from exc
     elif path is not None:
         system = load_declaration(path).system
     else:
@@ -308,7 +317,7 @@ def screen(
     if output:
         write_text(output, json.dumps(report_data, indent=2) + "\n")
         if not quiet:
-            typer.echo(f"Report written to {output}")
+            typer.echo(f"Report written to {plain(output)}")
 
     if quiet:
         print_ruleset_quiet(resolved)

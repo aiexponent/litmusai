@@ -57,6 +57,24 @@ def read_json(path: Path) -> dict[str, Any]:
     return data
 
 
+def exists(path: Path) -> bool:
+    try:
+        return path.exists()
+    except OSError as exc:
+        raise InputError(f"writing {path}", _reason(exc), "choose another path.") from exc
+
+
+def list_folder(path: Path) -> list[Path]:
+    """What is directly in a folder, sorted by name."""
+    try:
+        return sorted(path.iterdir())
+    except OSError as exc:
+        reason = "folder not found" if isinstance(exc, FileNotFoundError) else _reason(exc)
+        raise InputError(
+            f"reading {path}", reason, "pass a folder that you are allowed to read."
+        ) from exc
+
+
 def write_text(path: Path, text: str) -> None:
     """Write UTF-8 with Unix line endings. Never creates a folder."""
     context = f"writing {path}"
@@ -86,7 +104,10 @@ def repository_path(path: Path) -> str:
     for folder in resolved.parents:
         if (folder / ".git").exists():  # a file, not a folder, in worktrees and submodules
             return resolved.relative_to(folder).as_posix()
-    current = Path.cwd().resolve()
+    try:
+        current = Path.cwd().resolve()
+    except OSError:  # the current folder was deleted
+        return resolved.name
     if resolved.is_relative_to(current):
         return resolved.relative_to(current).as_posix()
     return resolved.name

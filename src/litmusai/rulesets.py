@@ -103,7 +103,7 @@ def _saved_path() -> Path | None:
     if config is None:
         return None
     try:
-        # Not `exists()`: it also answers False when the folder cannot be read.
+        # Not `exists()`: it answers False for a link whose target is gone.
         config.lstat()
     except (FileNotFoundError, NotADirectoryError):
         return None

@@ -215,6 +215,16 @@ def test_unreadable_config_folder_is_not_taken_for_no_selection(custom: Path, co
         config.parent.chmod(0o700)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="links need a privilege on Windows")
+def test_a_link_to_nothing_is_not_taken_for_no_selection(config: Path) -> None:
+    config.parent.mkdir(parents=True)
+    config.symlink_to(config.parent / "gone.json")
+    with pytest.raises(RulesetError):
+        resolve_ruleset()
+    assert litmus("use-ruleset", "--reset").exit_code == 0
+    assert resolve_ruleset().source == "bundled"
+
+
 class TestUseRulesetOptions:
     def test_reset_says_what_happened(self, custom: Path) -> None:
         litmus("use-ruleset", custom)

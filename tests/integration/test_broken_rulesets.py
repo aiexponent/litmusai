@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 
 from litmusai.categories import DEFAULT_RULESET_PATH
 from litmusai.cli.main import app
+from litmusai.rulesets import resolve_ruleset
 
 BROKEN_RULE = "rule_f_workplace_emotion"
 
@@ -53,9 +54,18 @@ def test_ruleset_commands(broken: Path) -> None:
     _assert_names_rule("diff-ruleset", DEFAULT_RULESET_PATH, broken)
 
 
-def test_use_ruleset_keeps_the_earlier_selection(broken: Path) -> None:
+def test_use_ruleset_keeps_the_earlier_selection(broken: Path, custom: Path) -> None:
     _assert_names_rule("use-ruleset", broken)
     assert not list(Path.home().rglob("*.json"))
+    assert CliRunner().invoke(app, ["use-ruleset", str(custom)]).exit_code == 0
+    _assert_names_rule("use-ruleset", broken)
+    assert resolve_ruleset().path == custom.resolve()
+
+
+def test_a_saved_ruleset_broken_later_is_named(broken: Path, custom: Path) -> None:
+    CliRunner().invoke(app, ["use-ruleset", str(custom)])
+    custom.write_bytes(broken.read_bytes())
+    _assert_names_rule("ruleset-info")
 
 
 def test_screen_leaves_the_output_file_alone(broken: Path, red: Path, tmp_path: Path) -> None:

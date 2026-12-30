@@ -48,6 +48,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "click>=8.2,<9.0",  # its test runner captures stderr separately
     "pytest>=8.0,<10.0",
     "pytest-cov>=5.0,<8.0",
     "pytest-socket>=0.7,<1.0",
