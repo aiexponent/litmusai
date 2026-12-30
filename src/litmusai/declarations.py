@@ -122,7 +122,10 @@ def _refused_values(root: yaml.Node) -> list[str]:
             pending += node.value
             refused = node.tag != "tag:yaml.org,2002:seq"
         else:
-            refused = node.tag == "tag:yaml.org,2002:binary"
+            shows_text = node.value.lower() not in ("", "~", "null")
+            refused = node.tag == "tag:yaml.org,2002:binary" or (
+                node.tag == "tag:yaml.org,2002:null" and shows_text
+            )
         if refused:
             line = node.start_mark.line + 1
             tag = node.tag.replace("tag:yaml.org,2002:", "!!")
@@ -135,33 +138,35 @@ def _refused_values(root: yaml.Node) -> list[str]:
     return _in_file_order(found)
 
 
-def _quotes_over_other_lines(root: yaml.Node, text: str) -> list[str]:
-    """One sentence for every quoted value that runs over lines not indented under it.
+def _swallowed_lines(root: yaml.Node, text: str) -> list[str]:
+    """One sentence for every value that runs over lines not indented under its key.
 
-    YAML does not allow this and PyYAML does, so a quote can swallow the answers below it.
+    PyYAML allows it, so a quote or a missing comma can swallow the answers below it.
+    The indent is that of the line the key is on: the start of a block moves with an anchor.
     """
     lines = text.split("\n")
+
+    def indent(number: int) -> int:
+        return len(lines[number]) - len(lines[number].lstrip(" "))
+
     found = []
     visited: set[int] = set()
-    pending = [(root, -1)]  # a node and the column of the block it is in
+    pending = [(root, -1)]  # a node and the indent of the line its key is on
     while pending:
-        node, column = pending.pop()
+        node, limit = pending.pop()
         if id(node) in visited:
             continue
         visited.add(id(node))
-        if isinstance(node, yaml.CollectionNode):
-            if not node.flow_style:
-                column = node.start_mark.column
-            for child in node.value:
-                parts = child if isinstance(child, tuple) else (child,)
-                pending += [(part, column) for part in parts]
-        elif isinstance(node, yaml.ScalarNode) and node.style in ("'", '"'):
+        if isinstance(node, yaml.MappingNode):
+            pending += [(value, indent(key.start_mark.line)) for key, value in node.value]
+        elif isinstance(node, yaml.SequenceNode):
+            pending += [(item, limit) for item in node.value]
+        elif isinstance(node, yaml.ScalarNode) and node.style not in ("|", ">"):
             first = node.start_mark.line
             for number in range(first + 1, node.end_mark.line + 1):
-                line = lines[number]
-                if line.strip() and len(line) - len(line.lstrip(" ")) <= column:
-                    sentence = f"the quoted text from line {first + 1} runs over line {number + 1}"
-                    found.append((first, f"{sentence}, which is not indented under it"))
+                if lines[number].strip() and indent(number) <= limit:
+                    sentence = f"the text from line {first + 1} runs over line {number + 1}"
+                    found.append((first, f"{sentence}, which is not indented under its key"))
                     break
     return _in_file_order(found)
 
@@ -211,9 +216,9 @@ def _parse(context: str, text: str) -> tuple[yaml.Node | None, Any]:
         if refused:
             fix = "write the fields out in full, then run again."
             raise InputError(context, refused[0], fix, refused[1:])
-        swallowed = _quotes_over_other_lines(root, text)
+        swallowed = _swallowed_lines(root, text)
         if swallowed:
-            fix = "close the quote, or indent the text further than its key, then run again."
+            fix = "close the quote or add the missing comma, or indent the text, then run again."
             raise InputError(context, swallowed[0], fix, swallowed[1:])
         # PyYAML keeps the last of two equal keys, so a second one can hide an answer.
         repeated = _repeated_keys(root)

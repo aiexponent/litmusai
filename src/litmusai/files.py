@@ -116,15 +116,21 @@ def path_text(path: PurePath) -> str:
     return path.as_posix().encode("utf-8", "backslashreplace").decode("utf-8")
 
 
-def _may_name_a_user(folder: Path) -> bool:
-    """True for the root and for folders above the home folder, such as /Users."""
-    if folder == folder.parent:
-        return True
+def _home() -> Path | None:
     try:
-        home = Path.home().resolve()
+        return Path.home().resolve()
     except (OSError, RuntimeError):
-        return False
-    return home != folder and home.is_relative_to(folder)
+        return None
+
+
+def _names_a_user(folder: Path, file: Path) -> bool:
+    """True when the path from this folder to the file may start with a user name.
+
+    That is a path from the root, or from a folder above the home folder the file is in.
+    """
+    home = _home()
+    above_home = home is not None and home != folder and home.is_relative_to(folder)
+    return folder == folder.parent or (above_home and file.is_relative_to(home or folder))
 
 
 def repository_path(path: Path) -> str:
@@ -135,14 +141,13 @@ def repository_path(path: Path) -> str:
     """
     resolved = path.resolve()
     for folder in resolved.parents:
-        if (folder / ".git").exists() and not _may_name_a_user(
-            folder
-        ):  # a file, not a folder, in worktrees and submodules
+        # .git is a file, not a folder, in worktrees and submodules.
+        if (folder / ".git").exists() and not _names_a_user(folder, resolved):
             return path_text(resolved.relative_to(folder))
     try:
         current = Path.cwd().resolve()
     except OSError:  # the current folder was deleted
         return path_text(PurePath(resolved.name))
-    if resolved.is_relative_to(current) and not _may_name_a_user(current):
+    if resolved.is_relative_to(current) and not _names_a_user(current, resolved):
         return path_text(resolved.relative_to(current))
     return path_text(PurePath(resolved.name))

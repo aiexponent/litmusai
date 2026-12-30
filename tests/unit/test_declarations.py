@@ -197,6 +197,14 @@ class TestKeysThatCouldHideAnAnswer:
                 "tag !!str on line 11",
             ),
             ("  emotion_inferences: true", "  other: !!binary bm8=", "tag !!binary on line 11"),
+            ("outputs:\n  emotion", "outputs:\n &a\n  other: 'x\n  emotion", "runs over line 13"),
+            (
+                "outputs:\n  emotion",
+                "outputs:\n !!map\n  other: 'x\n  emotion",
+                "runs over line 13",
+            ),
+            ("  emotion_inferences: true", "  other: !!null shown", "tag !!null on line 11"),
+            ("[EU]", "!!pairs [a: b]", "tag !!pairs on line 6"),
             ("[EU]", "!!set {EU}", "tag !!set on line 6"),
         ],
     )
@@ -213,11 +221,24 @@ class TestKeysThatCouldHideAnAnswer:
             load_declaration(write(tmp_path, text))
         assert reason in caught.value.problem
 
+    @pytest.mark.parametrize(
+        "value", ['"x,\n  emotion_inferences: true,\n  "', "x\n  emotion_inferences:true"]
+    )
+    def test_a_value_inside_braces_cannot_swallow_the_next_line(
+        self, value: str, tmp_path: Path
+    ) -> None:
+        start = BASE.index("outputs:")
+        text = f"{BASE[:start]}outputs: {{\n  other: {value},\n  individual_scores: false\n}}\n"
+        assert "emotion_inferences" not in yaml.safe_load(text)["outputs"]
+        with pytest.raises(InputError, match="the text from line 11 runs over line 12"):
+            load_declaration(write(tmp_path, text))
+
     def test_quoted_and_block_text_over_indented_lines_is_fine(self, tmp_path: Path) -> None:
         text = BASE.replace("Counts visitors.", '"Counts\n\n  visitors."').replace(
             "  emotion_inferences: true", "  other: |\n    emotion_inferences: true\n"
         )
-        text += "mitigations:\n- 'one\n  two'\n"
+        text += "mitigations: &m\n- 'one\n  two'\ninputs: &i\n  other: one\n    two\n"
+        text += "scope: {role: both,\n  remote_identification:\n    yes}\n"
         system = load_declaration(write(tmp_path, text)).system
         assert system.purpose == "Counts\nvisitors."
         assert system.mitigations == ["one two"]
@@ -227,6 +248,12 @@ class TestKeysThatCouldHideAnAnswer:
         path = tmp_path / "a.yaml"
         path.write_bytes(f"{BASE}# not answered yet{odd}scope: {{role: both}}\n".encode())
         with pytest.raises(InputError, match=rf"line 13 has .*U\+{ord(odd):04X}"):
+            load_declaration(path)
+
+    def test_a_number_too_large_to_convert(self, tmp_path: Path) -> None:
+        """PyYAML reads 1:10:10.5 as a number in base 60 and raises OverflowError."""
+        path = write(tmp_path, BASE.replace('"1"', "1" + ":10" * 200 + ".5"))
+        with pytest.raises(InputError, match="a value does not fit the type given for it"):
             load_declaration(path)
 
     def test_windows_line_ends_and_a_byte_order_mark(self, tmp_path: Path) -> None:
@@ -316,8 +343,11 @@ class TestRepositoryPath:
         (repository.parent / ".git").mkdir()
         assert repository_path(path) == "system.yaml"
         (repository.parent / ".git").rmdir()
-        monkeypatch.chdir(repository)
-        assert repository_path(path) == "my systems/system.yaml"
+        (repository / ".git").mkdir()
+        monkeypatch.setenv("HOME", str(repository / "home"))
+        monkeypatch.setenv("USERPROFILE", str(repository / "home"))
+        assert repository_path(path) == "my systems/system.yaml", "some CI jobs do this"
+        (repository / ".git").rmdir()
         monkeypatch.chdir(path.anchor)
         assert repository_path(path) == "system.yaml"
 
