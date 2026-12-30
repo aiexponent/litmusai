@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The six files in `examples/` answer the `influence` questions, so each is a complete screen. Their verdicts are the same.
 - The `litmus init` template says what the screen needs to be complete.
 - With `--quiet`, a screen that is not complete prints its status on stderr.
-- When `litmus screen` fails, the error says that no report was written, and whether a file from an earlier run is at the `--output` path.
+- When `litmus screen` or `litmus export` fails, the error says that no report was written, and whether a file from an earlier run is at the `--output` path.
 - **Every failure is one line that says what is wrong and how to fix it, with exit code 2.** A missing output folder or an invalid ruleset used to print a Python traceback and exit 1, the code for "threshold met". An unexpected internal error also exits 2.
 - Files are read and written as UTF-8 on every platform. On Windows, earlier versions used the system code page.
 - The lowest supported typer version is 0.12.4 (was 0.12).

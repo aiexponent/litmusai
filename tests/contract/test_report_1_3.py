@@ -375,7 +375,8 @@ class TestLoading:
         extra = ["-o", str(output), "-f", "markdown"] if command == "export" else []
         result = CliRunner().invoke(app, [command, str(path), *extra])
         assert result.exit_code == 2
-        assert len(result.stderr.splitlines()) == 1
+        notes = ["No report was written."] if command == "export" else []
+        assert result.stderr.splitlines()[1:] == notes
         assert "not a LitmusAI report of version 1.0 to 1.3" in result.stderr
         assert "unexpected" not in result.stderr
         assert not output.exists()

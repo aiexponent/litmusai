@@ -14,6 +14,7 @@ from rich.table import Table
 from typer.core import TyperCommand
 
 from litmusai.errors import ExitCode
+from litmusai.files import write_text
 from litmusai.models.report import ScreeningReport
 from litmusai.rulesets import ResolvedRuleset, selection_is_saved
 from litmusai.status import count_line, point_verdict, results_title, status_block, verdict_lines
@@ -117,17 +118,38 @@ def print_screening(report: ScreeningReport, resolved: ResolvedRuleset) -> None:
 _NO_REPORT = "No report was written."
 # --output or -o, also after --quiet's letter: -o, -or.json, -qo.
 _OUTPUT_OPTION = re.compile(r"--output(=|$)|-q*o")
-_TAKES_A_VALUE = {"--describe", "-d", "--fail-on", "--ruleset"}
+_TAKES_A_VALUE = {"--describe", "-d", "--fail-on", "--ruleset", "--format", "-f"}
 
 
-def no_report_note(output: Path, *, writing: bool) -> str:
-    """For an error: a file at the output path must not be taken for this run's report."""
-    if not os.path.isfile(output):  # noqa: PTH113  (Path.is_file can raise)
-        return _NO_REPORT
-    if writing:
-        # The write may have failed half way, over an earlier report.
-        return f"No complete report was written. Do not use the file at {output}."
-    return f"{_NO_REPORT} The file at {output} is not from this run."
+class ReportFile:
+    """The file at --output. An error inside the `with` block says that no report was written.
+
+    A file from an earlier run may be at that path, and must not be taken for this run's.
+    """
+
+    def __init__(self, path: Path | None) -> None:
+        self._path = path
+        self._writing = False
+
+    def __enter__(self) -> ReportFile:
+        return self
+
+    def write(self, text: str) -> None:
+        if self._path is not None:
+            self._writing = True
+            write_text(self._path, text)
+
+    def __exit__(self, _: object, exc: BaseException | None, __: object) -> None:
+        if exc is not None and self._path is not None:
+            exc.add_note(self._note(self._path))
+
+    def _note(self, path: Path) -> str:
+        if not os.path.isfile(path):  # noqa: PTH113  (Path.is_file can raise)
+            return _NO_REPORT
+        if self._writing:
+            # The write may have failed half way, over an earlier report.
+            return f"No complete report was written. Do not use the file at {path}."
+        return f"{_NO_REPORT} The file at {path} is not from this run."
 
 
 def _asks_for_output(args: list[str]) -> bool:

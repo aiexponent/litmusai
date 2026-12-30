@@ -12,7 +12,7 @@ from litmusai.cli.gate import FailOn, gate
 from litmusai.cli.main import EXIT_CODES, app
 from litmusai.cli.render import (
     ReportCommand,
-    no_report_note,
+    ReportFile,
     print_ruleset_quiet,
     print_screening,
 )
@@ -20,7 +20,6 @@ from litmusai.declarations import load_declaration
 from litmusai.engine.quickscreen import inferred_facts, quickscreen_to_system
 from litmusai.engine.screener import Provenance, Screener
 from litmusai.errors import InputError
-from litmusai.files import write_text
 from litmusai.models.report import ScreeningReport
 from litmusai.models.system import SystemDescription
 from litmusai.rulesets import ResolvedRuleset, resolve_ruleset
@@ -112,16 +111,9 @@ def screen(
 
     Pass a system.yaml path or --describe. --describe gives a preview, never a complete screen.
     """
-    writing = False
-    try:
+    with ReportFile(output) as file:
         report, resolved = _screen(path, describe, ruleset_path)
-        if output is not None:
-            writing = True
-            write_text(output, json.dumps(report.model_dump(mode="json"), indent=2) + "\n")
-    except Exception as exc:
-        if output is not None:
-            exc.add_note(no_report_note(output, writing=writing))
-        raise
+        file.write(json.dumps(report.model_dump(mode="json"), indent=2) + "\n")
 
     if quiet:
         print_ruleset_quiet(resolved)
