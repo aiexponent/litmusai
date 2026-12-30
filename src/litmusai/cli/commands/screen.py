@@ -294,7 +294,7 @@ def screen(
     if describe:
         system = _quickscreen_to_system(describe)
     elif path is not None:
-        system = load_declaration(path)
+        system = load_declaration(path).system
     else:
         raise InputError(
             "in options",

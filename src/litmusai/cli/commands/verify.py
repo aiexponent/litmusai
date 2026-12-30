@@ -83,7 +83,7 @@ def verify(
         # file that leaves optional fields at their defaults verifies. Hashing
         # the raw YAML made every file without the generative_media block read
         # as tampered from 1.1.0 (fixed in 1.1.1).
-        system = load_declaration(system_path)
+        system = load_declaration(system_path).system
         view = _hashable_view(system, report_version)
         if view is None:
             typer.echo("TAMPERED: input hash does not match.", err=True)

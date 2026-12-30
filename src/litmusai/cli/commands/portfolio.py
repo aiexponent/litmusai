@@ -51,7 +51,7 @@ def portfolio(
 
     for yf in yaml_files:
         try:
-            system = load_declaration(yf)
+            system = load_declaration(yf).system
             report = screener.screen(system)
             verdict = report.summary.overall_verdict
             style = {"red": "bold red", "amber": "yellow", "clear": "green"}.get(verdict, "")

@@ -74,3 +74,19 @@ def write_text(path: Path, text: str) -> None:
         ) from exc
     except ValueError as exc:
         raise InputError(context, str(exc), "remove the characters named above.") from exc
+
+
+def repository_path(path: Path) -> str:
+    """The path a report carries: never absolute, always with forward slashes.
+
+    Relative to the git repository around the file, else to the current folder,
+    else the file name alone, so a report shows no user or machine name.
+    """
+    resolved = path.resolve()
+    for folder in resolved.parents:
+        if (folder / ".git").exists():  # a file, not a folder, in worktrees and submodules
+            return resolved.relative_to(folder).as_posix()
+    current = Path.cwd().resolve()
+    if resolved.is_relative_to(current):
+        return resolved.relative_to(current).as_posix()
+    return resolved.name

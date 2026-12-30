@@ -1,0 +1,188 @@
+"""Loading a declaration: repeated keys, line numbers and the path reports carry."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+from typer.testing import CliRunner
+
+from litmusai.cli.commands.init import _TEMPLATE
+from litmusai.cli.main import app
+from litmusai.declarations import load_declaration
+from litmusai.errors import InputError
+from litmusai.files import repository_path
+from litmusai.models import SystemDescription
+
+REPOSITORY = Path(__file__).parents[2]
+SHIPPED = [
+    *sorted((REPOSITORY / "examples").glob("*.yaml")),
+    *sorted((REPOSITORY / "tests" / "fixtures" / "portfolio").glob("*.yaml")),
+]
+
+BASE = """\
+name: Door sensor
+version: "1"
+provider: Example GmbH
+purpose: Counts visitors.
+system_description: An infrared beam counts people.
+deployment_jurisdictions: [EU]
+output_consumed_in_eu: true
+subject_population:
+  categories: [general_public]
+outputs:
+  emotion_inferences: true
+  individual_scores: false
+"""  # 12 lines
+
+
+def write(folder: Path, text: str, name: str = "system.yaml") -> Path:
+    path = folder / name
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+class TestRepeatedKeys:
+    @pytest.mark.parametrize(
+        ("extra", "key", "line", "first"),
+        [
+            ("outputs:\n  emotion_inferences: false\n", "outputs", 13, 10),
+            ("  emotion_inferences: false\n", "outputs.emotion_inferences", 13, 11),
+            ('"name": Other\n', "name", 13, 1),
+            (
+                "generative_media:\n  safeguards:\n    documented: true\n    documented: false\n",
+                "generative_media.safeguards.documented",
+                16,
+                15,
+            ),
+            ("scope: {role: both, role: deployer}\n", "scope.role", 13, 13),
+        ],
+        ids=["block", "nested", "quoted", "three levels", "one line"],
+    )
+    def test_key_and_line_are_named(
+        self, extra: str, key: str, line: int, first: int, tmp_path: Path
+    ) -> None:
+        path = write(tmp_path, BASE + extra)
+        with pytest.raises(InputError) as caught:
+            load_declaration(path)
+        message = caught.value.lines()[0]
+        assert f"the key '{key}' on line {line} is repeated" in message
+        assert f"already on line {first}" in message
+
+    @pytest.mark.parametrize("command", ["screen", "verify"])
+    def test_commands_exit_two(self, command: str, tmp_path: Path) -> None:
+        report = tmp_path / "report.json"
+        good = write(tmp_path, BASE, "good.yaml")
+        runner = CliRunner()
+        runner.invoke(app, ["screen", str(good), "-o", str(report)])
+        bad = str(write(tmp_path, BASE + "outputs: {}\n"))
+        args = ["screen", bad] if command == "screen" else ["verify", str(report), bad]
+        result = runner.invoke(app, args)
+        assert result.exit_code == 2
+        assert result.stdout == ""
+        assert "the key 'outputs' on line 13" in result.stderr
+
+    def test_every_repeated_key_is_listed(self, tmp_path: Path) -> None:
+        path = write(tmp_path, BASE + "name: a\nversion: b\nname: c\n")
+        with pytest.raises(InputError) as caught:
+            load_declaration(path)
+        lines = caught.value.lines()
+        assert "'name' on line 13" in lines[0]
+        assert "'version' on line 14" in lines[1]
+        assert "'name' on line 15" in lines[2]
+
+    def test_same_key_in_different_blocks_is_fine(self, tmp_path: Path) -> None:
+        path = write(tmp_path, BASE + "inputs: {other: a}\ndeployment_context: {other: b}\n")
+        assert load_declaration(path).system.inputs.other == "a"
+
+    def test_merge_key_with_an_override_is_fine(self, tmp_path: Path) -> None:
+        text = BASE.replace(
+            "outputs:\n", "outputs:\n  <<: {emotion_inferences: false, other: merged}\n"
+        )
+        loaded = load_declaration(write(tmp_path, text))
+        assert loaded.system.outputs.emotion_inferences is True
+        assert loaded.system.outputs.other == "merged"
+        assert loaded.line_of("outputs.emotion_inferences") == 12
+        assert loaded.line_of("outputs.other") == 11
+
+    def test_self_referencing_alias_ends(self, tmp_path: Path) -> None:
+        path = write(tmp_path, BASE + "mitigations: &loop [*loop]\n")
+        with pytest.raises(InputError):
+            load_declaration(path)
+
+    @pytest.mark.parametrize("path", SHIPPED, ids=lambda p: p.stem)
+    def test_shipped_files_load_as_before(self, path: Path) -> None:
+        expected = SystemDescription.model_validate(
+            yaml.safe_load(path.read_text(encoding="utf-8"))
+        )
+        assert load_declaration(path).system == expected
+
+    def test_template_loads(self, tmp_path: Path) -> None:
+        assert load_declaration(write(tmp_path, _TEMPLATE)).system.name == "My AI System"
+
+
+class TestLineOf:
+    @pytest.mark.parametrize(
+        ("field", "line"),
+        [
+            ("name", 1),
+            ("outputs", 10),
+            ("outputs.individual_scores", 12),
+            ("subject_population.categories", 9),
+            ("outputs.other", 10),
+            ("generative_media.safeguards.documented", 1),
+            ("name.nothing", 1),
+        ],
+    )
+    def test_block_style(self, field: str, line: int, tmp_path: Path) -> None:
+        assert load_declaration(write(tmp_path, BASE)).line_of(field) == line
+
+    def test_flow_style_and_alias(self, tmp_path: Path) -> None:
+        text = BASE + "inputs: {biometric: true,\n  other: &t x}\ndeployment_context: {other: *t}\n"
+        loaded = load_declaration(write(tmp_path, text))
+        assert loaded.line_of("inputs.biometric") == 13
+        assert loaded.line_of("inputs.other") == 14
+        assert loaded.line_of("deployment_context.other") == 15
+
+    def test_shipped_example(self) -> None:
+        path = REPOSITORY / "examples" / "example-red.yaml"
+        line = load_declaration(path).line_of("outputs.emotion_inferences")
+        text = path.read_text(encoding="utf-8").splitlines()[line - 1]
+        assert text.startswith("  emotion_inferences: true")
+
+
+class TestRepositoryPath:
+    @pytest.fixture
+    def repository(self, tmp_path: Path) -> Path:
+        root = tmp_path / "repo"
+        (root / "my systems").mkdir(parents=True)
+        return root
+
+    @pytest.mark.parametrize("git_is_a_file", [False, True])
+    def test_relative_to_the_repository_from_any_folder(
+        self, git_is_a_file: bool, repository: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        if git_is_a_file:
+            (repository / ".git").write_text("gitdir: elsewhere")
+        else:
+            (repository / ".git").mkdir()
+        path = write(repository / "my systems", BASE)
+        for folder, typed in (
+            (repository, Path("my systems/system.yaml")),
+            (repository / "my systems", Path("system.yaml")),
+            (repository.parent, path),
+        ):
+            monkeypatch.chdir(folder)
+            assert repository_path(typed) == "my systems/system.yaml"
+        assert load_declaration(path).path == "my systems/system.yaml"
+
+    def test_outside_a_repository(self, repository: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        path = write(repository / "my systems", BASE)
+        monkeypatch.chdir(repository)
+        assert repository_path(path) == "my systems/system.yaml"
+        other = repository.parent / "other"
+        other.mkdir()
+        monkeypatch.chdir(other)
+        assert repository_path(path) == "system.yaml"
+        assert repository_path(Path("../repo/my systems/system.yaml")) == "system.yaml"
