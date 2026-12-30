@@ -13,8 +13,11 @@ from pathlib import Path
 
 import pytest
 import yaml
+from typer.testing import CliRunner
 
 from litmusai.categories import DEFAULT_RULESET_PATH
+from litmusai.cli.main import app
+from litmusai.declarations import load_declaration
 from litmusai.engine.screener import Screener
 from litmusai.models.ruleset import Ruleset
 from litmusai.models.system import SystemDescription
@@ -92,6 +95,45 @@ def test_example_generative_clear_yields_clear(screener: Screener) -> None:
     assert report.summary.overall_verdict == "clear"
     fired = [cat for cat, r in report.categories.items() if r.verdict != "clear"]
     assert fired == [], f"a safeguarded generator should fire no rules; got {fired}"
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("name", "verdict", "code"),
+    [
+        ("amber", "amber", 0),
+        ("ba-red", "red", 1),
+        ("bb-red", "red", 1),
+        ("clear", "clear", 0),
+        ("generative-clear", "clear", 0),
+        ("red", "red", 1),
+    ],
+)
+def test_every_example_is_a_complete_screen(
+    name: str, verdict: str, code: int, tmp_path: Path
+) -> None:
+    path = EXAMPLES_DIR / f"example-{name}.yaml"
+    output = tmp_path / "report.json"
+    result = CliRunner().invoke(app, ["screen", str(path), "-o", str(output)])
+    assert result.exit_code == code, result.output
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["summary"]["screening_status"] == "complete"
+    assert report["summary"]["overall_verdict"] == verdict
+    assert report["declaration_path"] == f"examples/example-{name}.yaml"
+    # The header of the file tells the reader what to expect.
+    header = path.read_text(encoding="utf-8")
+    assert "#   Screening status: COMPLETE\n" in header
+    assert f"#   Overall verdict: {verdict.upper()}\n" in header
+
+
+@pytest.mark.integration
+def test_the_red_example_points_at_its_line() -> None:
+    path = EXAMPLES_DIR / "example-red.yaml"
+    declaration = load_declaration(path)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert lines[declaration.line_of("outputs.emotion_inferences") - 1].startswith(
+        "  emotion_inferences: true"
+    )
 
 
 @pytest.mark.integration

@@ -1,4 +1,4 @@
-# LitmusAI example: expected verdict CLEAR (all ten categories pass)
+# LitmusAI example: expected verdict CLEAR (no rule gives red or amber)
 # ------------------------------------------------------------------------------
 # This example shows a system that is well outside Article 5's ten
 # prohibited-practice categories. It deliberately ticks none of the input,
@@ -8,6 +8,7 @@
 #
 # Run:  litmus screen example-clear.yaml
 # Expected:
+#   Screening status: COMPLETE
 #   Overall verdict: CLEAR
 #   All ten categories: CLEAR
 
@@ -74,6 +75,20 @@ deployment_context:
   healthcare: false
   financial_services: false
   other: null
+
+# Article 5(1)(a) and (b): one question for each element, answered for
+# every system. "no" here follows from the description above.
+influence:
+  # The service returns text that the user reads.
+  subliminal_techniques: "no"
+  # It reports what the transcript says and recommends nothing.
+  manipulative_or_deceptive_techniques: "no"
+  # Adult professional users; nothing is tailored to a weakness.
+  exploits_vulnerability: "no"
+  # Users decide for themselves after reading the summary.
+  materially_distorts_behaviour: "no"
+  # No behaviour is distorted, so no harm follows from it.
+  significant_harm_likely: "no"
 
 # Mitigations are how you defend ambiguous edges in a screening review.
 # Keep them concrete and verifiable, not aspirational.

@@ -15,6 +15,8 @@ _TEMPLATE = """\
 # LitmusAI System Description
 # Edit the fields below to describe your AI system.
 # Then run: litmus screen system.yaml
+# The screen is incomplete until name, purpose and system_description are yours
+# and every question under influence is answered.
 
 name: "My AI System"
 version: "1.0.0"
@@ -86,7 +88,7 @@ generative_media:
 # "no" or "not_sure", from what the system does or can do, whether or not
 # anyone intends it. A system that does not influence what people decide
 # answers "no". "not_answered" means the question was not considered;
-# the report then marks (a) and (b) as low confidence. What each answer does
+# the screen is then incomplete, which is not a pass. What each answer does
 # to a verdict is in the README, not here, so answer the facts.
 influence:
   # Stimuli a person cannot consciously perceive: flashed images, inaudible audio.

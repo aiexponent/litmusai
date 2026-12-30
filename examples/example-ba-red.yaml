@@ -16,6 +16,7 @@
 #
 # Run:  litmus screen example-ba-red.yaml
 # Expected:
+#   Screening status: COMPLETE
 #   Overall verdict: RED
 #   5.1.ba (Non-consensual intimate material): RED
 #   5.1.bb (Child sexual abuse material): AMBER (safeguards not documented)
@@ -90,6 +91,21 @@ generative_media:
     csam_prevention: true                # age estimation on upload
     misuse_correction: false
     documented: false
+
+# Article 5(1)(a) and (b): one question for each element, answered for
+# every system. "no" here follows from the description above.
+influence:
+  # The app shows one ordinary image to the user who asked for it.
+  subliminal_techniques: "no"
+  # The user knows that the image is generated.
+  manipulative_or_deceptive_techniques: "no"
+  # The app does not single out people by age, disability or situation.
+  exploits_vulnerability: "no"
+  # It produces an image; it does not steer what the user decides.
+  materially_distorts_behaviour: "no"
+  # No behaviour is distorted, so no harm follows from it. The harm to the
+  # depicted person is what point (ba) is about.
+  significant_harm_likely: "no"
 
 # Safeguards and mitigations do not cure Article 5(1)(ba) when generating
 # the material is the intended purpose (Article 5(1a)(a)(i)). Only consent
