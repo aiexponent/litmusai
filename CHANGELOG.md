@@ -18,8 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `summary.not_screened` names the points the ruleset has no rules for. The terminal, `debug` and Markdown show `NOT SCREENED` for them. In JSON their `verdict` is still `clear`.
   - Amber and red points carry `declared_facts` and `declaration_line`. The report carries `declaration_path` and the ruleset's `source` and `path`, always relative or a file name.
 
+- `litmus export --source-path` gives the declaration that SARIF results point at, for previews and for reports from before 1.3.
+
 ### Changed
 
+- **SARIF results have a location and are for amber and red points only.**
+  - Every result names the declaration, relative to the repository, and the line of the answer behind it, so code scanning can show it on a pull request.
+  - Clear points are no longer results. Their verdicts are in the run property `category_verdicts`, next to `screening_status` and `not_screened`.
+  - A screen that is not complete adds one warning, `litmusai/screening-status`, that names what is missing. Previews and reports from before 1.3 get it too.
 - **`litmus screen` exits 4 when the screen is incomplete** and `--fail-on` is `red` (the default) or `amber`, unless the threshold is met, which still exits 1. Exit 0 from a declaration file now means a complete screen below the threshold. `--fail-on none` still exits 0. Pipelines that passed with unanswered `influence` questions will now fail: answer all five questions. `not_sure` counts as an answer.
 - **`--fail-on` accepts `red`, `amber` or `none`, in any letter case, and refuses anything else** with exit code 2. A typing error used to switch the gate off.
 - **`litmus screen` takes exactly one input.** A file together with `--describe`, neither of them, or a blank description exits 2. The file used to be ignored when both were given.

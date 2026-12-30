@@ -25,6 +25,9 @@ NOTICE_RULES: dict[str, str] = {
     "rule_b_questions_not_answered": "5.1.b",
 }
 
+# No report may name a folder of the machine it was written on.
+_NOT_RELATIVE = re.compile(r"$|/|\\\\|[A-Za-z]:[\\/]|(.*/)?\.\.(/|$)", re.DOTALL)
+
 # JSON Schema for what the model checks below require of a 1.3 report.
 _STATUS_REQUIRED_FROM_1_3: dict[str, Any] = {
     "if": {"properties": {"report_version": {"const": "1.3"}}},
@@ -59,6 +62,9 @@ class OpenQuestion(BaseModel, extra="forbid"):
     question: str
     why_it_matters: str
     blocking: bool = Field(..., description="true when it is a reason the screen is incomplete.")
+    declaration_line: int | None = Field(
+        default=None, ge=1, description="The line of the field, or of the block it belongs in."
+    )
 
 
 class CategoryResult(BaseModel, extra="forbid"):
@@ -150,7 +156,10 @@ class ScreeningReport(BaseModel, extra="forbid", json_schema_extra=_STATUS_REQUI
     ruleset_provenance: RulesetProvenance
     disclaimers: list[str] = Field(default_factory=list)
     overrides_applied: list[OverrideEntry] = Field(default_factory=list)
-    declaration_path: str | None = None
+    declaration_path: str | None = Field(
+        default=None,
+        description="Relative to the repository or the current folder, with forward slashes.",
+    )
     open_questions: list[OpenQuestion] = Field(default_factory=list)
     inferred_facts: list[DeclaredFact] = Field(
         default_factory=list, description="Preview only: what was inferred from the free text."
@@ -161,6 +170,14 @@ class ScreeningReport(BaseModel, extra="forbid", json_schema_extra=_STATUS_REQUI
     def _validate_sha256(cls, v: str) -> str:
         if not re.fullmatch(r"[0-9a-fA-F]{64}", v):
             msg = "input_hash_sha256 must be exactly 64 hex characters."
+            raise ValueError(msg)
+        return v
+
+    @field_validator("declaration_path")
+    @classmethod
+    def _validate_relative(cls, v: str | None) -> str | None:
+        if v is not None and _NOT_RELATIVE.match(v):
+            msg = "declaration_path must be a relative path with forward slashes."
             raise ValueError(msg)
         return v
 

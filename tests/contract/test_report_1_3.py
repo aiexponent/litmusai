@@ -61,7 +61,9 @@ def one_point_ruleset() -> Ruleset:
 class TestContent:
     def test_facts_and_line_of_a_red_point(self, complete: dict[str, Any]) -> None:
         lines = {"outputs.emotion_inferences": 41}
-        report = screen(complete, declaration_path="a/b.yaml", line_of=lines.__getitem__)
+        report = screen(
+            complete, declaration_path="a/b.yaml", line_of=lambda field: lines.get(field, 1)
+        )
         point = report["categories"]["5.1.f"]
         assert point["declared_facts"] == [
             {"field": "outputs.emotion_inferences", "value": True},
@@ -101,7 +103,9 @@ class TestContent:
         amber = amber.model_copy(update={"expression": "system.deployment_context.workplace"})
         ruleset = BUNDLED.model_copy(update={"rules": [amber, *others]})
         lines = {"outputs.emotion_inferences": 5, "deployment_context.workplace": 9}
-        point = screen(complete, ruleset, line_of=lines.__getitem__)["categories"]["5.1.f"]
+        point = screen(complete, ruleset, line_of=lambda field: lines.get(field, 1))["categories"][
+            "5.1.f"
+        ]
         assert point["triggered_rules"][0] == amber.id
         assert point["declaration_line"] == 5
 
@@ -128,6 +132,17 @@ class TestContent:
             {"field": "deployment_jurisdictions", "value": ["EU"]},
         ]
         ScreeningReport.model_validate_json(json.dumps(report))
+
+    def test_open_questions_have_the_line_of_their_field(self, complete: dict[str, Any]) -> None:
+        del complete["influence"]
+        lines = {"influence.exploits_vulnerability": 12}
+        report = screen(complete, one_point_ruleset(), line_of=lambda field: lines.get(field, 3))
+        found = {q["field"]: q["declaration_line"] for q in report["open_questions"]}
+        assert found["influence.exploits_vulnerability"] == 12
+        assert found["influence.subliminal_techniques"] == 3
+        assert found["ruleset"] is None
+        without = screen(complete)["open_questions"]
+        assert {question["declaration_line"] for question in without} == {None}
 
     def test_ruleset_source_and_path(self, complete: dict[str, Any]) -> None:
         system = SystemDescription.model_validate(complete)
@@ -266,6 +281,11 @@ BAD_EDITS: dict[str, tuple[Edit, str]] = {
         _set("categories/5.1.a/triggered_rules", ["rule_a_questions_not_answered"]),
         "complete, but",
     ),
+    "absolute path": (_set("declaration_path", "/home/me/a.yaml"), "must be a relative path"),
+    "drive letter": (_set("declaration_path", "C:\\me\\a.yaml"), "must be a relative path"),
+    "server name": (_set("declaration_path", "\\\\host\\a.yaml"), "must be a relative path"),
+    "parent folder": (_set("declaration_path", "a/../../b.yaml"), "must be a relative path"),
+    "empty path": (_set("declaration_path", ""), "must be a relative path"),
     "older version": (_set("report_version", "1.2"), "a 1.2 report has none"),
     "unknown field": (_set("approved", True), "approved: "),
 }

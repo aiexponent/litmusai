@@ -10,6 +10,7 @@ from typing import Any, Literal
 from litmusai import __version__
 from litmusai.categories import ARTICLE_5_CATEGORIES, CATEGORY_LABELS
 from litmusai.engine.completeness import (
+    RULESET_FIELD,
     UNANSWERED,
     open_questions,
     points_with_blank_answers,
@@ -239,6 +240,10 @@ class Screener:
             not_screened=unscreened,
             preview=preview,
         )
+        if line_of is not None:
+            for question in questions:
+                if question.field != RULESET_FIELD:
+                    question.declaration_line = line_of(question.field)
 
         sig = self._ruleset.signature
         signer_name = sig.signer_name if sig else None

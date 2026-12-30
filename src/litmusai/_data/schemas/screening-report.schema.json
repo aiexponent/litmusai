@@ -412,6 +412,20 @@
           "description": "true when it is a reason the screen is incomplete.",
           "title": "Blocking",
           "type": "boolean"
+        },
+        "declaration_line": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The line of the field, or of the block it belongs in.",
+          "title": "Declaration Line"
         }
       },
       "required": [
@@ -1151,6 +1165,7 @@
         }
       ],
       "default": null,
+      "description": "Relative to the repository or the current folder, with forward slashes.",
       "title": "Declaration Path"
     },
     "open_questions": {

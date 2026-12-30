@@ -118,7 +118,7 @@ def print_screening(report: ScreeningReport, resolved: ResolvedRuleset) -> None:
 _NO_REPORT = "No report was written."
 # --output or -o, also after --quiet's letter: -o, -or.json, -qo.
 _OUTPUT_OPTION = re.compile(r"--output(=|$)|-q*o")
-_TAKES_A_VALUE = {"--describe", "-d", "--fail-on", "--ruleset", "--format", "-f"}
+_TAKES_A_VALUE = {"--describe", "-d", "--fail-on", "--ruleset", "--format", "-f", "--source-path"}
 
 
 class ReportFile:

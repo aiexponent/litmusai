@@ -307,7 +307,7 @@ class TestReportsFrom121:
         target = tmp_path / "out"
         result = litmus("export", OLD_UNSIGNED, "-f", fmt, "-o", target)
         assert result.exit_code == 0
-        assert result.stderr == ""
+        assert "was written by LitmusAI" not in result.stderr
         assert "was written by LitmusAI" not in target.read_text(encoding="utf-8")
 
 
