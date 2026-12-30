@@ -92,3 +92,56 @@ def test_valid_custom_ruleset_still_works(custom: Path, red: Path, tmp_path: Pat
     report = json.loads(output.read_text(encoding="utf-8"))
     assert report["categories"]["5.1.f"]["verdict"] == "red"
     assert report["categories"]["5.1.c"]["verdict"] == "clear"
+
+
+class TestRepeatedJsonKeys:
+    """Python keeps the last of two equal keys, so a second one could switch a rule off."""
+
+    @pytest.fixture
+    def hidden(self, custom: Path) -> Path:
+        text = custom.read_text(encoding="utf-8")
+        start = text.index('"expression"', text.index(f'"id": "{BROKEN_RULE}"'))
+        end = text.index('"verdict_if_triggered"', start)
+        never = '"expression": "system.outputs.emotion_inferences != system.outputs.emotion_inferences", '
+        custom.write_text(text[:end] + never + text[end:], encoding="utf-8")
+        return custom
+
+    def test_every_command_refuses_the_ruleset(self, hidden: Path, red: Path) -> None:
+        for args in (
+            ["screen", red, "--ruleset", hidden],
+            ["portfolio", red.parent, "--ruleset", hidden],
+            ["use-ruleset", hidden],
+            ["verify-ruleset", hidden],
+            ["ruleset-info", hidden],
+            ["diff-ruleset", DEFAULT_RULESET_PATH, hidden],
+        ):
+            result = CliRunner().invoke(app, [str(a) for a in args])
+            assert result.exit_code == 2, result.output
+            assert result.stdout == ""
+            assert len(result.stderr.splitlines()) == 1
+            assert f"the key 'expression' is repeated in the entry with id '{BROKEN_RULE}'" in (
+                result.stderr
+            )
+        assert not list(Path.home().rglob("*.json"))
+
+    def test_a_key_outside_the_rules_is_named(self, custom: Path) -> None:
+        text = custom.read_text(encoding="utf-8")
+        custom.write_text(text.replace("{", '{"rules": [], ', 1), encoding="utf-8")
+        result = CliRunner().invoke(app, ["verify-ruleset", str(custom)])
+        assert result.exit_code == 2
+        assert "the key 'rules' is repeated." in result.stderr
+
+    def test_an_escaped_spelling_is_the_same_key(self, custom: Path) -> None:
+        text = custom.read_text(encoding="utf-8")
+        custom.write_text(text.replace("{", '{"\\u0072ules": [], ', 1), encoding="utf-8")
+        result = CliRunner().invoke(app, ["verify-ruleset", str(custom)])
+        assert "the key 'rules' is repeated." in result.stderr
+
+    def test_a_saved_ruleset_edited_later_is_refused(self, custom: Path) -> None:
+        CliRunner().invoke(app, ["use-ruleset", str(custom)])
+        text = custom.read_text(encoding="utf-8")
+        custom.write_text(text.replace("{", '{"rules": [], ', 1), encoding="utf-8")
+        result = CliRunner().invoke(app, ["ruleset-info"])
+        assert result.exit_code == 2
+        assert "'rules' is repeated" in result.stderr
+        assert "litmus use-ruleset --reset" in result.stderr

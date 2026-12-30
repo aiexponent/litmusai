@@ -34,18 +34,35 @@ def read_text(path: Path) -> str:
         raise InputError(context, str(exc), "check the path.") from exc
 
 
+class _RepeatedKeyError(ValueError):
+    pass
+
+
+def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """A JSON object. Python keeps the last of two equal keys, so a second one can hide a value."""
+    data = dict(pairs)
+    if len(data) < len(pairs):
+        names = [name for name, _ in pairs]
+        repeated = next(name for name in names if names.count(name) > 1)
+        where = f" in the entry with id '{data['id']}'" if isinstance(data.get("id"), str) else ""
+        raise _RepeatedKeyError(f"the key '{repeated}' is repeated{where}")
+    return data
+
+
 def read_json(path: Path) -> dict[str, Any]:
     """The JSON object in a file."""
     context = f"reading {path}"
     text = read_text(path)
     try:
-        data = json.loads(text)
+        data = json.loads(text, object_pairs_hook=_object)
     except json.JSONDecodeError as exc:
         raise InputError(
             context,
             f"not valid JSON: {exc.msg} at line {exc.lineno}, column {exc.colno}",
             "correct the file, or pass a JSON file.",
         ) from exc
+    except _RepeatedKeyError as exc:
+        raise InputError(context, str(exc), "keep one of them, then run again.") from exc
     except (ValueError, RecursionError) as exc:
         raise InputError(
             context, f"not usable JSON: {exc}", "correct the file, or pass a JSON file."
