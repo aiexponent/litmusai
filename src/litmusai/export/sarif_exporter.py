@@ -4,11 +4,17 @@ from __future__ import annotations
 
 from typing import Any
 
+from litmusai.models.report import ScreeningReport
 from litmusai.wording import stored_label
 
+# Each message is read on its own, away from the report's status.
+_PREFIX = {"incomplete": "Screening incomplete. ", "preview": "Preview only. "}
 
-def to_sarif(report: dict[str, Any]) -> dict[str, Any]:
+
+def to_sarif(screening: ScreeningReport) -> dict[str, Any]:
     """Convert a LitmusAI screening report to SARIF 2.1.0 format."""
+    report = screening.model_dump(mode="json")
+    status = screening.summary.screening_status or "not_recorded"
     rules: list[dict[str, Any]] = []
     results: list[dict[str, Any]] = []
 
@@ -34,7 +40,7 @@ def to_sarif(report: dict[str, Any]) -> dict[str, Any]:
             {
                 "ruleId": rule_id,
                 "level": level,
-                "message": {"text": cat.get("rationale", "")},
+                "message": {"text": _PREFIX.get(status, "") + cat.get("rationale", "")},
                 "properties": {
                     "verdict": cat.get("verdict", ""),
                     "confidence": cat.get("confidence", ""),
@@ -62,6 +68,7 @@ def to_sarif(report: dict[str, Any]) -> dict[str, Any]:
                 },
                 "results": results,
                 "properties": {
+                    "screening_status": status,
                     "overall_verdict": report.get("summary", {}).get("overall_verdict", ""),
                     "input_hash_sha256": report.get("input_hash_sha256", ""),
                     "disclaimers": report.get("disclaimers", []),

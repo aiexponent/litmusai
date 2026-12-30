@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `litmus --debug <command>` prints the Python traceback with an error. The exit code does not change.
 - `litmus use-ruleset --reset` removes the saved ruleset, so the bundled one is used again.
 - Every run of `screen` and `portfolio` prints the ruleset and where it came from: `--ruleset`, the saved selection or the package. With `--quiet` that line goes to stderr. `--version` and `ruleset-info` print it too.
+- **Report version 1.3.** Every report says whether the screen is complete.
+  - `summary.screening_status` is `complete`, `incomplete` or `preview`, and `open_questions` lists what is still open and why it matters.
+  - A screen is incomplete when an `influence` question is not answered (`not_sure` is an answer), when `name`, `purpose` or `system_description` is blank or still has the `litmus init` text, or when the ruleset has no rules for one of the ten points. This does not depend on the ruleset in use. Unanswered `scope` questions are listed and do not count.
+  - `summary.not_screened` names the points the ruleset has no rules for. The terminal, `debug` and Markdown show `NOT SCREENED` for them. In JSON their `verdict` is still `clear`.
+  - Amber and red points carry `declared_facts` and `declaration_line`. The report carries `declaration_path` and the ruleset's `source` and `path`, always relative or a file name.
 
 ### Changed
 
@@ -25,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `litmus diff-ruleset` reports `declared` (was `signed`) and marks a signer as `(declared)`.
   - `use-ruleset`, `verify-ruleset` and `ruleset-info` use the same wording.
   - Reports written by 1.0.0 to 1.2.1 still load. Markdown and SARIF exports of them carry the new label.
+- `verify`, `debug` and `export` check that the file is a report of version 1.0 to 1.3 whose parts agree. Anything else exits 2 and writes nothing. Reports without a `report_version` are no longer accepted; every released version wrote one.
+- `litmus debug`, the Markdown export and the portfolio table never show a bare `CLEAR` for a screen that is not complete. Reports from before 1.3 are marked "completeness not recorded".
+- The wording of two report fields changed: the rationale of a clear point says "on the declared facts", and the penalty names the lower limit for SMEs (Art. 99(6)).
 - `litmus verify` says that the check covers the declared input only.
 - Text taken from a file, such as a signer or system name, prints as written and on one line.
 

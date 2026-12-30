@@ -3,6 +3,8 @@
 from litmusai.models.report import (
     CategoryResult,
     Citation,
+    DeclaredFact,
+    OpenQuestion,
     OverrideEntry,
     ReportSummary,
     RulesetProvenance,
@@ -25,11 +27,13 @@ from litmusai.models.system import (
 __all__ = [
     "CategoryResult",
     "Citation",
+    "DeclaredFact",
     "DeploymentContext",
     "GenerativeMedia",
     "GenerativeMediaSafeguards",
     "Influence",
     "Metadata",
+    "OpenQuestion",
     "OverrideEntry",
     "ReportSummary",
     "Rule",

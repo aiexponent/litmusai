@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from litmusai import __version__
 from litmusai.categories import DEFAULT_RULESET_PATH, RULESET_DIR
 from litmusai.errors import InputError, RulesetError, validation_details
-from litmusai.files import read_json, write_text
+from litmusai.files import read_json, repository_path, write_text
 from litmusai.models.report import RulesetSource
 from litmusai.models.ruleset import Ruleset
 from litmusai.wording import provenance_label
@@ -60,6 +60,11 @@ class ResolvedRuleset:
             signature.signed_date if signature else None,
             self.bundled,
         )
+
+    @property
+    def report_path(self) -> str | None:
+        """The path a report carries. None for the bundled file: it only says where Python is."""
+        return None if self.source == "bundled" else repository_path(self.path)
 
     def describe(self) -> str:
         """Where the ruleset came from, for people."""
@@ -116,6 +121,15 @@ def _saved_path() -> Path | None:
     if not isinstance(target, str) or not target.strip():
         raise RulesetError(f"reading {config}", "it names no ruleset file", _RESET_FIX)
     return Path(target)
+
+
+def selection_is_saved() -> bool:
+    """True when a selection exists, usable or not. Never reads it and never fails."""
+    config = config_file()
+    try:
+        return config is not None and bool(config.lstat())
+    except OSError:
+        return False
 
 
 def save_selection(path: Path) -> Path:

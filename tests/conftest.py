@@ -8,11 +8,14 @@ NFR-8 gate.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from copy import deepcopy
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 
 @pytest.fixture(autouse=True)
@@ -94,3 +97,36 @@ def minimal_system_dict() -> dict[str, Any]:
 def fixed_timestamp() -> datetime:
     """A deterministic timestamp for byte-identical report comparisons."""
     return datetime(2026, 4, 15, 12, 0, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def declare(minimal_system_dict: dict[str, Any], tmp_path: Path) -> Callable[..., Path]:
+    """Write a declaration that answers every influence question and is clear.
+
+    Keyword-style changes go in a dict of dotted fields; None removes the field:
+    declare("red.yaml", {"outputs.emotion_inferences": True, "influence": None}).
+    """
+
+    def write(name: str = "system.yaml", changes: dict[str, Any] | None = None) -> Path:
+        data = deepcopy(minimal_system_dict)
+        data["influence"] = {
+            "subliminal_techniques": "no",
+            "manipulative_or_deceptive_techniques": "no",
+            "exploits_vulnerability": "no",
+            "materially_distorts_behaviour": "no",
+            "significant_harm_likely": "no",
+        }
+        for field, value in (changes or {}).items():
+            *blocks, last = field.split(".")
+            target = data
+            for block in blocks:
+                target = target.setdefault(block, {})
+            if value is None:
+                del target[last]
+            else:
+                target[last] = value
+        path = tmp_path / name
+        path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+        return path
+
+    return write

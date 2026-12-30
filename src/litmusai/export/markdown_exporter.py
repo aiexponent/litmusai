@@ -2,22 +2,26 @@
 
 from __future__ import annotations
 
-from typing import Any
-
+from litmusai.models.report import ScreeningReport
+from litmusai.status import point_verdict, status_sentence, verdict_lines
 from litmusai.wording import stored_label, unchecked_signature_note
 
 
-def to_markdown(report: dict[str, Any]) -> str:
+def to_markdown(screening: ScreeningReport) -> str:
+    report = screening.model_dump(mode="json")
     lines: list[str] = []
-    system = report.get("system", {})
-    summary = report.get("summary", {})
 
-    lines.append(f"# LitmusAI Screening Report: {system.get('name', 'Unknown')}")
+    lines.append(f"# LitmusAI Screening Report: {screening.system.name}")
+    lines.append("")
+    lines.append(f"**{status_sentence(screening)}**")
+    lines.append("")
+    verdict, *notes = verdict_lines(screening)
+    lines.append(f"**{verdict}**")
+    lines += [note.strip() for note in notes]
     lines.append("")
     lines.append(f"**Ruleset:** {stored_label(report)}")
     lines.append(f"**Generated:** {report.get('generated_at', '')}")
     lines.append(f"**Input hash:** `{report.get('input_hash_sha256', '')}`")
-    lines.append(f"**Overall verdict:** **{summary.get('overall_verdict', '').upper()}**")
     lines.append("")
     note = unchecked_signature_note(report)
     if note:
@@ -30,10 +34,11 @@ def to_markdown(report: dict[str, Any]) -> str:
     lines.append("|---|---|---|---|")
 
     for cat_id, cat in report.get("categories", {}).items():
-        verdict = cat.get("verdict", "?").upper()
         confidence = cat.get("confidence", "?")
         rules = ", ".join(cat.get("triggered_rules", [])) or "-"
-        lines.append(f"| {cat_id} {cat.get('label', '')} | {verdict} | {confidence} | {rules} |")
+        lines.append(
+            f"| {cat_id} {cat.get('label', '')} | {point_verdict(screening, cat_id)} | {confidence} | {rules} |"
+        )
 
     lines.append("")
     lines.append("---")

@@ -26,6 +26,11 @@ class ExitCode(IntEnum):
 RULESETS_DIFFER: Final = 1
 
 
+def notes(exc: BaseException) -> list[str]:
+    """What the command added with `add_note`, one line each."""
+    return [plain(note) for note in getattr(exc, "__notes__", ())]
+
+
 class LitmusError(Exception):
     """A problem the user can fix. The CLI prints `lines()` and exits with `exit_code`.
 
@@ -49,7 +54,7 @@ class LitmusError(Exception):
         hidden = len(self.details) - _MAX_DETAILS
         if hidden > 0:
             lines.append(f"  and {hidden} more")
-        return lines
+        return lines + notes(self)
 
     def __str__(self) -> str:
         return "\n".join(self.lines())

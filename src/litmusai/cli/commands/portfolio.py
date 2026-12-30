@@ -9,12 +9,13 @@ import typer
 from rich.table import Table
 
 from litmusai.cli.main import app
-from litmusai.cli.render import console, print_ruleset, safe
+from litmusai.cli.render import console, print_ruleset, safe, styled, verdict_style
 from litmusai.declarations import load_declaration
 from litmusai.engine.screener import Provenance, Screener
 from litmusai.errors import InputError, LitmusError
 from litmusai.files import list_folder, write_text
 from litmusai.rulesets import resolve_ruleset
+from litmusai.status import system_verdict
 from litmusai.wording import plain
 
 
@@ -39,7 +40,9 @@ def portfolio(
 ) -> None:
     """Screen all system.yaml files in a directory."""
     resolved = resolve_ruleset(ruleset_path)
-    screener = Screener(resolved.ruleset, Provenance(bundled=resolved.bundled))
+    screener = Screener(
+        resolved.ruleset, Provenance(resolved.source, resolved.report_path, resolved.bundled)
+    )
 
     entries = list_folder(directory)
     yaml_files = [
@@ -56,22 +59,28 @@ def portfolio(
 
     results = []
     table = Table(title="Portfolio Screening", show_lines=True)
-    table.add_column("File", style="bold")
-    table.add_column("System", style="dim")
-    table.add_column("Verdict", justify="center")
+    table.add_column("File", style="bold", overflow="fold")
+    # Whole system names, unless that would push the verdicts out of a narrow terminal.
+    if console.width >= 80:
+        table.add_column("System", style="dim", no_wrap=True, max_width=40)
+    else:
+        table.add_column("System", style="dim", overflow="fold")
+    table.add_column("Verdict", justify="center", overflow="fold")
     table.add_column("Red", justify="center")
     table.add_column("Amber", justify="center")
 
     for yf in yaml_files:
         try:
-            system = load_declaration(yf).system
-            report = screener.screen(system)
-            verdict = report.summary.overall_verdict
-            style = {"red": "bold red", "amber": "yellow", "clear": "green"}.get(verdict, "")
+            declaration = load_declaration(yf)
+            report = screener.screen(
+                declaration.system, declaration_path=declaration.path, line_of=declaration.line_of
+            )
             table.add_row(
                 safe(yf.name),
-                safe(system.name),
-                f"[{style}]{verdict.upper()}[/{style}]",
+                safe(declaration.system.name),
+                styled(
+                    system_verdict(report), verdict_style(report, report.summary.overall_verdict)
+                ),
                 str(report.summary.red_count),
                 str(report.summary.amber_count),
             )

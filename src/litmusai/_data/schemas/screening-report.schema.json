@@ -50,6 +50,28 @@
           },
           "title": "Remediation",
           "type": "array"
+        },
+        "declared_facts": {
+          "description": "For amber and red: the answered fields that the triggered rules read.",
+          "items": {
+            "$ref": "#/$defs/DeclaredFact"
+          },
+          "title": "Declared Facts",
+          "type": "array"
+        },
+        "declaration_line": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For amber and red: the line of the main fact, from 1.",
+          "title": "Declaration Line"
         }
       },
       "required": [
@@ -86,6 +108,39 @@
         "article"
       ],
       "title": "Citation",
+      "type": "object"
+    },
+    "DeclaredFact": {
+      "additionalProperties": false,
+      "description": "One field of the declaration and its value. A date is its ISO text.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "field",
+        "value"
+      ],
+      "title": "DeclaredFact",
       "type": "object"
     },
     "DeploymentContext": {
@@ -330,6 +385,45 @@
       "title": "Metadata",
       "type": "object"
     },
+    "OpenQuestion": {
+      "additionalProperties": false,
+      "description": "Something the declaration or the ruleset leaves open.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Points",
+          "type": "array"
+        },
+        "question": {
+          "title": "Question",
+          "type": "string"
+        },
+        "why_it_matters": {
+          "title": "Why It Matters",
+          "type": "string"
+        },
+        "blocking": {
+          "description": "true when it is a reason the screen is incomplete.",
+          "title": "Blocking",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "field",
+        "points",
+        "question",
+        "why_it_matters",
+        "blocking"
+      ],
+      "title": "OpenQuestion",
+      "type": "object"
+    },
     "OverrideEntry": {
       "additionalProperties": false,
       "properties": {
@@ -409,17 +503,45 @@
           "type": "integer"
         },
         "clear_count": {
+          "description": "Points with verdict clear. Includes the points in not_screened, which were not checked.",
           "minimum": 0,
           "title": "Clear Count",
           "type": "integer"
         },
         "requires_legal_review": {
+          "description": "true when the overall verdict is red or amber. false does not mean that legal review is unnecessary.",
           "title": "Requires Legal Review",
           "type": "boolean"
         },
         "highest_penalty_exposure": {
           "title": "Highest Penalty Exposure",
           "type": "string"
+        },
+        "screening_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "complete",
+                "incomplete",
+                "preview"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Required from report version 1.3. Earlier versions have none.",
+          "title": "Screening Status"
+        },
+        "not_screened": {
+          "description": "Points the ruleset has no rules for.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Not Screened",
+          "type": "array"
         }
       },
       "required": [
@@ -486,6 +608,36 @@
         "display_label": {
           "title": "Display Label",
           "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "enum": [
+                "explicit",
+                "saved",
+                "bundled"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Relative path or file name. null for the bundled ruleset.",
+          "title": "Path"
         }
       },
       "required": [
@@ -921,9 +1073,22 @@
     }
   },
   "additionalProperties": false,
+  "if": {
+    "properties": {
+      "report_version": {
+        "const": "1.3"
+      }
+    }
+  },
   "properties": {
     "report_version": {
-      "default": "1.2",
+      "default": "1.3",
+      "enum": [
+        "1.0",
+        "1.1",
+        "1.2",
+        "1.3"
+      ],
       "title": "Report Version",
       "type": "string"
     },
@@ -975,6 +1140,33 @@
       },
       "title": "Overrides Applied",
       "type": "array"
+    },
+    "declaration_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Declaration Path"
+    },
+    "open_questions": {
+      "items": {
+        "$ref": "#/$defs/OpenQuestion"
+      },
+      "title": "Open Questions",
+      "type": "array"
+    },
+    "inferred_facts": {
+      "description": "Preview only: what was inferred from the free text.",
+      "items": {
+        "$ref": "#/$defs/DeclaredFact"
+      },
+      "title": "Inferred Facts",
+      "type": "array"
     }
   },
   "required": [
@@ -987,6 +1179,24 @@
     "summary",
     "ruleset_provenance"
   ],
+  "then": {
+    "properties": {
+      "summary": {
+        "properties": {
+          "screening_status": {
+            "enum": [
+              "complete",
+              "incomplete",
+              "preview"
+            ]
+          }
+        },
+        "required": [
+          "screening_status"
+        ]
+      }
+    }
+  },
   "title": "ScreeningReport",
   "type": "object"
 }

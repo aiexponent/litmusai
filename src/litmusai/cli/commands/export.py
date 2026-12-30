@@ -9,7 +9,8 @@ import typer
 
 from litmusai.cli.main import app
 from litmusai.errors import InputError
-from litmusai.files import read_json, write_text
+from litmusai.files import write_text
+from litmusai.reports import load_report
 from litmusai.wording import plain, unchecked_signature_note
 
 
@@ -39,21 +40,21 @@ def export_cmd(
             "pass one of them with --format.",
         )
 
-    report_data = read_json(report_path)
+    loaded = load_report(report_path)
     if fmt_clean == "json":
         # The stored record stays as it is; editing evidence would be worse.
-        text = json.dumps(report_data, indent=2) + "\n"
-        note = unchecked_signature_note(report_data)
+        text = json.dumps(loaded.data, indent=2) + "\n"
+        note = unchecked_signature_note(loaded.data)
         if note:
             typer.echo(note, err=True)
     elif fmt_clean == "markdown":
         from litmusai.export.markdown_exporter import to_markdown
 
-        text = to_markdown(report_data)
+        text = to_markdown(loaded.report)
     else:
         from litmusai.export.sarif_exporter import to_sarif
 
-        text = json.dumps(to_sarif(report_data), indent=2) + "\n"
+        text = json.dumps(to_sarif(loaded.report), indent=2) + "\n"
 
     write_text(output, text)
     typer.echo(f"Exported to {plain(output)} ({fmt_clean})")

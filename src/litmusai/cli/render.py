@@ -2,15 +2,25 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+from typing import Any
+
 import typer
 from rich.console import Console
 from rich.markup import escape
+from rich.table import Table
+from typer.core import TyperCommand
 
-from litmusai.rulesets import ResolvedRuleset
+from litmusai.errors import ExitCode
+from litmusai.models.report import ScreeningReport
+from litmusai.rulesets import ResolvedRuleset, selection_is_saved
+from litmusai.status import count_line, point_verdict, results_title, status_block, verdict_lines
 from litmusai.wording import plain
 
-# emoji=False: a name such as "acme :warning:" prints as written.
-console = Console(emoji=False)
+# emoji=False: a name such as "acme :warning:" prints as written. highlight=False:
+# Rich would colour words by itself, green included.
+console = Console(emoji=False, highlight=False)
 
 
 def safe(value: object) -> str:
@@ -20,7 +30,7 @@ def safe(value: object) -> str:
 
 def print_line(markup: str) -> None:
     """Print one line and never wrap it, so a long value cannot start a new line."""
-    console.print(markup, soft_wrap=True, highlight=False)
+    console.print(markup, soft_wrap=True)
 
 
 def print_ruleset(resolved: ResolvedRuleset) -> None:
@@ -32,3 +42,95 @@ def print_ruleset_quiet(resolved: ResolvedRuleset) -> None:
     """The --quiet form, on stderr: standard output stays empty."""
     version = plain(resolved.ruleset.ruleset_version)
     typer.echo(f"Ruleset: {version} ({plain(resolved.describe())})", err=True)
+
+
+def verdict_style(report: ScreeningReport, verdict: str) -> str:
+    """The colour of a verdict. Green is for a complete screen only."""
+    if verdict == "clear":
+        return "green" if report.summary.screening_status == "complete" else ""
+    return {"amber": "yellow", "red": "bold red"}[verdict]
+
+
+def styled(text: str, style: str) -> str:
+    return f"[{style}]{safe(text)}[/{style}]" if style else safe(text)
+
+
+def print_verdict(report: ScreeningReport) -> None:
+    line, *notes = verdict_lines(report)
+    prefix, verdict = line.split(": ", 1)
+    style = verdict_style(report, report.summary.overall_verdict)
+    print_line(f"[bold]{prefix}:[/bold] {styled(verdict, style)}")
+    for note in notes:
+        indent = note[: len(note) - len(note.lstrip())]
+        print_line(f"{indent}{safe(note)}")
+
+
+_MARK_WIDTH = len("(incomplete)")
+
+
+def _results_table(report: ScreeningReport) -> Table:
+    # fold: a narrow terminal wraps a cell; the default would cut it off.
+    table = Table(title=results_title(report), show_lines=True)
+    table.add_column("Category", style="bold", overflow="fold")
+    table.add_column("Verdict", justify="center", overflow="fold", min_width=_MARK_WIDTH)
+    table.add_column("Confidence", justify="center", overflow="fold")
+    table.add_column("Rules Triggered", overflow="fold")
+    for point, category in report.categories.items():
+        table.add_row(
+            safe(f"{point} {category.label}"),
+            styled(point_verdict(report, point), verdict_style(report, category.verdict)),
+            category.confidence,
+            safe(", ".join(category.triggered_rules) or "-"),
+        )
+    return table
+
+
+def print_screening(report: ScreeningReport, resolved: ResolvedRuleset) -> None:
+    """One screen: the status stands above everything that shows a verdict."""
+    console.print()
+    print_ruleset(resolved)
+    print_line(f"[bold]Input hash:[/bold] {report.input_hash_sha256[:16]}...")
+    console.print()
+    first, *rest = status_block(report, selection_saved=selection_is_saved())
+    print_line(f"[bold]{safe(first)}[/bold]")
+    for line in rest:
+        indent = line[: len(line) - len(line.lstrip())]
+        print_line(f"{indent}{safe(line)}")
+    console.print()
+    console.print(_results_table(report))
+    console.print()
+    print_verdict(report)
+    print_line(f"  {safe(count_line(report))}")
+    console.print()
+    print_line("[dim]Not legal advice. Not a notified body.[/dim]")
+
+
+# ── When no report is written ──
+
+_NO_REPORT = "No report was written."
+
+
+def no_report_note(output: Path) -> str:
+    """For an error: an older report at the output path must not be taken for this run's."""
+    if os.path.isfile(output):  # noqa: PTH113  (Path.is_file can raise)
+        return f"{_NO_REPORT} The file at {output} is not from this run."
+    return _NO_REPORT
+
+
+class ReportCommand(TyperCommand):
+    """A command with --output. Says that no report was written when its options are refused."""
+
+    def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
+        given = list(args)
+        try:
+            return super().parse_args(ctx, args)
+        except Exception as exc:
+            # Not `except UsageError`: typer may bring its own copy of click.
+            if getattr(exc, "exit_code", None) == ExitCode.ERROR and any(
+                arg.startswith(("-o", "--output")) for arg in given
+            ):
+                typer.echo(
+                    f"{_NO_REPORT} A file already at the --output path is not from this run.",
+                    err=True,
+                )
+            raise

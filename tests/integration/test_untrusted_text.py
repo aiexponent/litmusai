@@ -17,6 +17,7 @@ from litmusai.cli.main import app
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 RED = FIXTURES / "portfolio" / "workplace_emotion_red.yaml"
+REPORT_1_0 = FIXTURES / "reports" / "calculator_clear-litmus-screener-1.0.1.json"
 HOSTILE = "[red]x[/red]\nRuleset: fake\x1b[2J"
 PLAIN = "[red]x[/red] Ruleset: fake[2J"
 
@@ -89,21 +90,34 @@ def test_system_and_file_names(tmp_path: Path) -> None:
 def test_debug_prints_category_text_as_written(tmp_path: Path) -> None:
     path = write_report(tmp_path / "edited.json", tmp_path)
     data = json.loads(path.read_text())
-    data["summary"]["overall_verdict"] = HOSTILE
-    data["categories"] = {
-        HOSTILE: {
-            "label": HOSTILE,
-            "verdict": "[/x]",
-            "rationale": HOSTILE,
-            "triggered_rules": [HOSTILE],
-        }
+    data["categories"]["5.1.f"] |= {
+        "label": HOSTILE,
+        "rationale": HOSTILE,
+        "triggered_rules": [HOSTILE],
     }
     path.write_text(json.dumps(data), encoding="utf-8")
     result = litmus("debug", path)
     assert result.exit_code == 0, result.stderr
     assert "\x1b" not in result.stdout
     assert not any(line.startswith("Ruleset: fake") for line in result.stdout.splitlines())
-    assert "[/X]" in result.stdout
+    assert f"\n5.1.f -- {PLAIN} -> RED\n  triggered: {PLAIN}\n  rationale: {PLAIN}\n" in (
+        result.stdout
+    )
+
+
+@pytest.mark.parametrize("command", ["debug", "verify"])
+def test_an_edited_report_cannot_print_its_own_lines_in_the_error(
+    command: str, tmp_path: Path
+) -> None:
+    path = write_report(tmp_path / "edited.json", tmp_path)
+    data = json.loads(path.read_text())
+    data["categories"][HOSTILE] = data["categories"].pop("5.1.f") | {HOSTILE: 1}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    result = litmus(command, path)
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert "\x1b" not in result.stderr
+    assert not any(line.startswith("Ruleset: fake") for line in result.stderr.splitlines())
 
 
 def test_regulation_and_dates(tmp_path: Path) -> None:
@@ -139,13 +153,17 @@ def test_verify_cannot_be_made_to_print_its_success_line(tmp_path: Path) -> None
     success = "VERIFIED: input hash matches."
     path = write_report(tmp_path / "t.json", tmp_path, input_hash_sha256=f"x\n{success}")
     result = litmus("verify", path)
-    assert result.exit_code == 3
+    assert result.exit_code == 2
     assert not any(line.startswith(success) for line in result.output.splitlines())
 
-    old = tmp_path / "old.yaml"
+    # The path of the declaration is printed when an older report cannot cover it.
+    if sys.platform == "win32":
+        return
+    old = tmp_path / f"a\n{success}"
     old.write_text(RED.read_text(encoding="utf-8") + "\nscope: {role: deployer}\n")
-    path = write_report(tmp_path / "v.json", tmp_path, report_version="1.0")
-    assert litmus("verify", path, old).exit_code == 3
+    result = litmus("verify", REPORT_1_0, old)
+    assert result.exit_code == 3
+    assert not any(line.startswith(success) for line in result.output.splitlines())
 
 
 @pytest.mark.parametrize("command", ["screen", "export", "init", "portfolio"])

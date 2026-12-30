@@ -293,7 +293,9 @@ def screen(
 ) -> None:
     """Screen an AI system against Article 5 of the EU AI Act."""
     resolved = resolve_ruleset(ruleset_path)
-    screener = Screener(resolved.ruleset, Provenance(bundled=resolved.bundled))
+    screener = Screener(
+        resolved.ruleset, Provenance(resolved.source, resolved.report_path, resolved.bundled)
+    )
 
     if describe:
         try:
@@ -302,8 +304,12 @@ def screen(
             raise InputError(
                 "in options", "the --describe text is not valid UTF-8", "correct the text."
             ) from exc
+        report = screener.screen(system)
     elif path is not None:
-        system = load_declaration(path).system
+        declaration = load_declaration(path)
+        report = screener.screen(
+            declaration.system, declaration_path=declaration.path, line_of=declaration.line_of
+        )
     else:
         raise InputError(
             "in options",
@@ -311,7 +317,6 @@ def screen(
             'pass a system.yaml path, or --describe "<text>" with some text.',
         )
 
-    report = screener.screen(system)
     report_data = json.loads(report.model_dump_json())
 
     if output:

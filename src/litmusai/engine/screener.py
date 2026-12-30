@@ -2,30 +2,37 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
 from litmusai import __version__
 from litmusai.categories import ARTICLE_5_CATEGORIES, CATEGORY_LABELS
-from litmusai.engine.expression import ExpressionError, evaluate
+from litmusai.engine.completeness import UNANSWERED, open_questions, screening_status
+from litmusai.engine.expression import ExpressionError, evaluate, field_paths
 from litmusai.engine.hashing import sha256_hash
 from litmusai.errors import RuleEvaluationError
 from litmusai.models.report import (
     CategoryResult,
     Citation,
+    DeclaredFact,
     ReportSummary,
+    ReportVersion,
     RulesetProvenance,
+    RulesetSource,
     ScreeningReport,
 )
-from litmusai.models.ruleset import Ruleset
+from litmusai.models.ruleset import Rule, Ruleset
 from litmusai.models.system import SystemDescription
 from litmusai.wording import provenance_label
 
-REPORT_VERSION = "1.2"
+REPORT_VERSION: ReportVersion = "1.3"
 
-_PENALTY = "€35M or 7% global turnover (Art. 99(3))"
+_PENALTY = (
+    "up to EUR 35M or 7% of worldwide annual turnover, whichever is higher; "
+    "lower for SMEs (Art. 99(3), 99(6))"
+)
 
 _DISCLAIMERS = [
     "This is a screening tool, not legal advice.",
@@ -73,10 +80,39 @@ def format_applies_from(iso_date: str) -> str:
     return f"{d.day} {d.strftime('%B %Y')}"
 
 
+def _value(ctx: dict[str, Any], field: str) -> Any:
+    value: Any = ctx["system"]
+    for name in field.split("."):
+        value = value[name]
+    return value
+
+
+def _declared_facts(rules: Sequence[Rule], ctx: dict[str, Any]) -> list[DeclaredFact]:
+    """The answered fields the rules read, in the order the rules read them."""
+    facts = []
+    for field in dict.fromkeys(f for rule in rules for f in field_paths(rule.expression)):
+        value = _value(ctx, field)
+        if value is None or value == UNANSWERED:
+            continue
+        facts.append(
+            DeclaredFact(field=field, value=value.isoformat() if isinstance(value, date) else value)
+        )
+    return facts
+
+
+def _main_field(rule: Rule, ctx: dict[str, Any]) -> str | None:
+    """The field to point at: the first one that says something is there."""
+    fields = field_paths(rule.expression)
+    said = (f for f in fields if _value(ctx, f) not in (False, "no", None, "", [], UNANSWERED))
+    return next(said, fields[0] if fields else None)
+
+
 @dataclass(frozen=True, slots=True)
 class Provenance:
     """What the caller knows about where the ruleset came from."""
 
+    source: RulesetSource | None = None
+    path: str | None = None
     bundled: bool = False
 
 
@@ -95,7 +131,16 @@ class Screener:
         system: SystemDescription,
         *,
         timestamp: datetime | None = None,
+        declaration_path: str | None = None,
+        line_of: Callable[[str], int] | None = None,
+        inferred_facts: Sequence[DeclaredFact] | None = None,
     ) -> ScreeningReport:
+        """Screen one system.
+
+        `line_of` gives the line of a field in the declaration file. Passing
+        `inferred_facts`, even an empty list, says that the system was inferred
+        from free text: the report is then a preview.
+        """
         ctx = _build_ctx(system)
         input_hash = sha256_hash(system.model_dump())
         ts = timestamp or datetime.now(tz=UTC)
@@ -105,6 +150,7 @@ class Screener:
         for cat_id in ARTICLE_5_CATEGORIES:
             cat_rules = [r for r in self._ruleset.rules if r.category == cat_id]
             triggered: list[str] = []
+            fired_rules: list[Rule] = []
             verdicts: list[str] = []
             confidences: list[str] = []
             citations: list[Citation] = []
@@ -119,6 +165,7 @@ class Screener:
 
                 if fired:
                     triggered.append(rule.id)
+                    fired_rules.append(rule)
                     verdicts.append(rule.verdict_if_triggered)
                     for cit_str in rule.citations:
                         citations.append(Citation(article=cit_str))
@@ -139,6 +186,17 @@ class Screener:
             if verdict in ("red", "amber"):
                 remediations.append("Seek qualified EU AI Act counsel before deployment.")
 
+            facts: list[DeclaredFact] = []
+            line: int | None = None
+            if verdict != "clear":
+                facts = _declared_facts(
+                    [r for r in fired_rules if r.verdict_if_triggered != "clear"], ctx
+                )
+                if line_of is not None:
+                    main = next(r for r in fired_rules if r.verdict_if_triggered == verdict)
+                    field = _main_field(main, ctx)
+                    line = line_of(field) if field else 1
+
             category_results[cat_id] = CategoryResult(
                 label=CATEGORY_LABELS.get(cat_id, cat_id),
                 verdict=verdict,
@@ -149,6 +207,8 @@ class Screener:
                 triggered_rules=triggered,
                 regulation_citations=citations,
                 remediation=remediations,
+                declared_facts=facts,
+                declaration_line=line,
             )
 
         all_verdicts = [cr.verdict for cr in category_results.values()]
@@ -156,6 +216,17 @@ class Screener:
         red_count = all_verdicts.count("red")
         amber_count = all_verdicts.count("amber")
         clear_count = all_verdicts.count("clear")
+
+        preview = inferred_facts is not None
+        covered = {rule.category for rule in self._ruleset.rules}
+        unscreened = [point for point in ARTICLE_5_CATEGORIES if point not in covered]
+        questions = open_questions(
+            system,
+            fired={rule for result in category_results.values() for rule in result.triggered_rules},
+            fields_read={f for rule in self._ruleset.rules for f in field_paths(rule.expression)},
+            not_screened=unscreened,
+            preview=preview,
+        )
 
         sig = self._ruleset.signature
         signer_name = sig.signer_name if sig else None
@@ -176,6 +247,8 @@ class Screener:
                 clear_count=clear_count,
                 requires_legal_review=overall in ("red", "amber"),
                 highest_penalty_exposure=_PENALTY,
+                screening_status=screening_status(questions, preview=preview),
+                not_screened=unscreened,
             ),
             ruleset_provenance=RulesetProvenance(
                 ruleset_version=self._ruleset.ruleset_version,
@@ -190,9 +263,14 @@ class Screener:
                     signed_date,
                     self._provenance.bundled,
                 ),
+                source=self._provenance.source,
+                path=self._provenance.path,
             ),
             disclaimers=_DISCLAIMERS,
             overrides_applied=[],
+            declaration_path=declaration_path,
+            open_questions=questions,
+            inferred_facts=list(inferred_facts or ()),
         )
 
     def _build_rationale(
@@ -221,7 +299,10 @@ class Screener:
                 )
             return text
         if verdict == "clear":
-            return f"No rules triggered for {label}. No indicators of Article {cat_id} risk."
+            return (
+                f"No rules triggered for {label} on the declared facts. "
+                f"This does not confirm that Article {cat_id} does not apply."
+            )
         if verdict == "amber":
             text = (
                 f"Amber for {label}. Rules triggered: {rules_str}. "
