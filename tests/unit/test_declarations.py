@@ -184,6 +184,56 @@ class TestKeysThatCouldHideAnAnswer:
         with pytest.raises(InputError, match="on line 13 is"):
             load_declaration(path)
 
+    @pytest.mark.parametrize(
+        ("old", "new", "reason"),
+        [
+            ("  emotion", "  other: 'dashboard\n  emotion", "from line 11 runs over line 12"),
+            ("  emotion", '  other: "dashboard\nemotion', "from line 11 runs over line 12"),
+            ("  emotion", "  other: 'a\n\n    b\n  emotion", "from line 11 runs over line 14"),
+            ("[general_public]", "['x\n  y']", "from line 9 runs over line 10"),
+            (
+                "  emotion_inferences: true",
+                "  other: !!str\n    =: a\n    b: c",
+                "tag !!str on line 11",
+            ),
+            ("  emotion_inferences: true", "  other: !!binary bm8=", "tag !!binary on line 11"),
+            ("[EU]", "!!set {EU}", "tag !!set on line 6"),
+        ],
+    )
+    def test_text_that_shows_more_than_it_says(
+        self, old: str, new: str, reason: str, tmp_path: Path
+    ) -> None:
+        text = BASE.replace(old, new)
+        if new.count("'") % 2:
+            text = text.replace("individual_scores: false", "individual_scores: false'")
+        elif new.count('"') % 2:
+            text = text.replace("  individual_scores: false", 'individual_scores: false"')
+        yaml.safe_load(text)  # PyYAML itself accepts it
+        with pytest.raises(InputError) as caught:
+            load_declaration(write(tmp_path, text))
+        assert reason in caught.value.problem
+
+    def test_quoted_and_block_text_over_indented_lines_is_fine(self, tmp_path: Path) -> None:
+        text = BASE.replace("Counts visitors.", '"Counts\n\n  visitors."').replace(
+            "  emotion_inferences: true", "  other: |\n    emotion_inferences: true\n"
+        )
+        text += "mitigations:\n- 'one\n  two'\n"
+        system = load_declaration(write(tmp_path, text)).system
+        assert system.purpose == "Counts\nvisitors."
+        assert system.mitigations == ["one two"]
+
+    @pytest.mark.parametrize("odd", ["\u2028", "\u2029", "\x85", "\r"])
+    def test_an_unusual_line_break_is_refused(self, odd: str, tmp_path: Path) -> None:
+        path = tmp_path / "a.yaml"
+        path.write_bytes(f"{BASE}# not answered yet{odd}scope: {{role: both}}\n".encode())
+        with pytest.raises(InputError, match=rf"line 13 has .*U\+{ord(odd):04X}"):
+            load_declaration(path)
+
+    def test_windows_line_ends_and_a_byte_order_mark(self, tmp_path: Path) -> None:
+        path = tmp_path / "a.yaml"
+        path.write_bytes(b"\xef\xbb\xbf" + BASE.replace("\n", "\r\n").encode())
+        assert load_declaration(path).line_of("outputs.emotion_inferences") == 11
+
     def test_aliases_and_a_quoted_name_are_not_merge_keys(self, tmp_path: Path) -> None:
         path = write(tmp_path, BASE + "inputs: {other: &t x}\ndeployment_context: {other: *t}\n")
         assert load_declaration(path).system.deployment_context.other == "x"
@@ -258,6 +308,18 @@ class TestRepositoryPath:
         monkeypatch.chdir(other)
         assert repository_path(path) == "system.yaml"
         assert repository_path(Path("../repo/my systems/system.yaml")) == "system.yaml"
+
+        monkeypatch.setenv("HOME", str(repository))
+        monkeypatch.setenv("USERPROFILE", str(repository))
+        monkeypatch.chdir(repository.parent)
+        assert repository_path(path) == "system.yaml", "the folder above home names the user"
+        (repository.parent / ".git").mkdir()
+        assert repository_path(path) == "system.yaml"
+        (repository.parent / ".git").rmdir()
+        monkeypatch.chdir(repository)
+        assert repository_path(path) == "my systems/system.yaml"
+        monkeypatch.chdir(path.anchor)
+        assert repository_path(path) == "system.yaml"
 
         def gone() -> Path:
             raise FileNotFoundError(2, "No such file or directory")

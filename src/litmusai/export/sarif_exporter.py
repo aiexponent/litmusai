@@ -33,7 +33,9 @@ def _rule(rule_id: str, name: str, description: str) -> dict[str, Any]:
 def _result(
     rule_id: str, level: str, message: str, path: str | None, line: int | None
 ) -> dict[str, Any]:
-    result: dict[str, Any] = {"ruleId": rule_id, "level": level, "message": {"text": message}}
+    # "[a](b)" in a message is a link; no text of our own has one.
+    text = message.replace("](", "] (")
+    result: dict[str, Any] = {"ruleId": rule_id, "level": level, "message": {"text": text}}
     if path is not None:
         location = {
             "artifactLocation": {"uri": quote(path, safe="/")},

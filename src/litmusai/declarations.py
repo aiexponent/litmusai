@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -104,6 +105,84 @@ def _refused_keys(root: yaml.Node) -> list[str]:
     return _in_file_order(found)
 
 
+def _refused_values(root: yaml.Node) -> list[str]:
+    """One sentence for every value whose tag drops or encodes what the file shows."""
+    found = []
+    visited: set[int] = set()
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        if id(node) in visited:
+            continue
+        visited.add(id(node))
+        if isinstance(node, yaml.MappingNode):
+            pending += [value for _, value in node.value]
+            refused = node.tag != "tag:yaml.org,2002:map"
+        elif isinstance(node, yaml.SequenceNode):
+            pending += node.value
+            refused = node.tag != "tag:yaml.org,2002:seq"
+        else:
+            refused = node.tag == "tag:yaml.org,2002:binary"
+        if refused:
+            line = node.start_mark.line + 1
+            tag = node.tag.replace("tag:yaml.org,2002:", "!!")
+            found.append(
+                (
+                    line,
+                    f"the type tag {tag} on line {line} is not accepted, because it can hide an answer",
+                )
+            )
+    return _in_file_order(found)
+
+
+def _quotes_over_other_lines(root: yaml.Node, text: str) -> list[str]:
+    """One sentence for every quoted value that runs over lines not indented under it.
+
+    YAML does not allow this and PyYAML does, so a quote can swallow the answers below it.
+    """
+    lines = text.split("\n")
+    found = []
+    visited: set[int] = set()
+    pending = [(root, -1)]  # a node and the column of the block it is in
+    while pending:
+        node, column = pending.pop()
+        if id(node) in visited:
+            continue
+        visited.add(id(node))
+        if isinstance(node, yaml.CollectionNode):
+            if not node.flow_style:
+                column = node.start_mark.column
+            for child in node.value:
+                parts = child if isinstance(child, tuple) else (child,)
+                pending += [(part, column) for part in parts]
+        elif isinstance(node, yaml.ScalarNode) and node.style in ("'", '"'):
+            first = node.start_mark.line
+            for number in range(first + 1, node.end_mark.line + 1):
+                line = lines[number]
+                if line.strip() and len(line) - len(line.lstrip(" ")) <= column:
+                    sentence = f"the quoted text from line {first + 1} runs over line {number + 1}"
+                    found.append((first, f"{sentence}, which is not indented under it"))
+                    break
+    return _in_file_order(found)
+
+
+# PyYAML ends a line at these; editors and Git do not, so text after one can sit
+# unseen in what looks like a comment, and line numbers would be wrong.
+_ODD_LINE_END = re.compile("\r(?!\n)|[\x85\u2028\u2029]")
+
+
+def _checked_line_ends(context: str, text: str) -> str:
+    odd = _ODD_LINE_END.search(text)
+    if odd:
+        line = text.count("\n", 0, odd.start()) + 1
+        raise InputError(
+            context,
+            f"line {line} has an unusual line break (U+{ord(odd[0]):04X}), which can hide an answer",
+            "replace it with a normal line break, then run again.",
+        )
+    return text.replace("\r\n", "\n")
+
+
 def _repeated_keys(root: yaml.Node) -> list[str]:
     """One sentence for every key given twice in one block."""
     found = []
@@ -128,10 +207,14 @@ def _parse(context: str, text: str) -> tuple[yaml.Node | None, Any]:
         root = loader.get_single_node()
         if root is None:
             return None, None
-        refused = _refused_keys(root)
+        refused = [*_refused_keys(root), *_refused_values(root)]
         if refused:
             fix = "write the fields out in full, then run again."
             raise InputError(context, refused[0], fix, refused[1:])
+        swallowed = _quotes_over_other_lines(root, text)
+        if swallowed:
+            fix = "close the quote, or indent the text further than its key, then run again."
+            raise InputError(context, swallowed[0], fix, swallowed[1:])
         # PyYAML keeps the last of two equal keys, so a second one can hide an answer.
         repeated = _repeated_keys(root)
         if repeated:
@@ -145,7 +228,7 @@ def _parse(context: str, text: str) -> tuple[yaml.Node | None, Any]:
 def load_declaration(path: Path) -> LoadedDeclaration:
     """Read and check a declaration. InputError on any failure."""
     context = f"reading {path}"
-    root, raw = _parse(context, read_text(path))
+    root, raw = _parse(context, _checked_line_ends(context, read_text(path)))
     if not isinstance(root, yaml.MappingNode) or not isinstance(raw, dict):
         raise InputError(
             context,

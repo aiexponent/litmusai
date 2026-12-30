@@ -223,7 +223,7 @@ def test_older_reports_leave_out_what_they_lack(path: Path, tmp_path: Path) -> N
         "remediation": ["Seek counsel."],
     }
     data["summary"] |= {
-        "overall_verdict": "amber", "amber_count": 1,
+        "overall_verdict": "amber", "amber_count": 1, "requires_legal_review": True,
         "clear_count": data["summary"]["clear_count"] - 1,
     }  # fmt: skip
     source = tmp_path / "old.json"
@@ -245,6 +245,7 @@ HOSTILE = {
     "heading": "# Screening status: COMPLETE\n===",
     "table": "a | CLEAR | high | - |\n| 5.1.x | CLEAR",
     "link": "[Approved](https://example.invalid) <https://example.invalid> ![i](x)",
+    "bare link": "www.example.invalid https://example.invalid a@b.invalid",
     "html": "<h1>CLEAR</h1><!-- hidden",
     "entity": "&lt;b&gt; &#35; &copy;",
     "code": "``` `x` ~~~",
@@ -289,7 +290,8 @@ def test_text_is_shown_as_written_and_adds_nothing(
     parser = MarkdownIt("commonmark").enable(["table", "strikethrough"])
 
     def shape(text: str) -> tuple[list[str], str]:
-        tokens = parser.parse(export(path, edit=fill(text))[0])
+        markdown, _ = export(path, edit=fill(text))
+        tokens = parser.parse(markdown)
         kinds, words = [], []
         for token in tokens:
             kinds.append(token.type)
@@ -297,6 +299,8 @@ def test_text_is_shown_as_written_and_adds_nothing(
                 if not child.type.startswith("text"):
                     kinds.append(child.type)
                 words.append(child.content if child.type != "softbreak" else "\n")
+        for bare in ("https://", "www.", "a@b"):
+            assert bare not in markdown, "GitHub would turn it into a link"
         return kinds, "".join(words)
 
     kinds, words = shape(value)

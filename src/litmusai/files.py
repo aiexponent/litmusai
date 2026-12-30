@@ -16,10 +16,10 @@ def _reason(exc: OSError) -> str:
 
 
 def read_text(path: Path) -> str:
-    """The file as UTF-8 text, with or without a byte order mark."""
+    """The file as UTF-8 text, with or without a byte order mark. Line ends stay as they are."""
     context = f"reading {path}"
     try:
-        return path.read_text(encoding="utf-8-sig")
+        return path.read_bytes().decode("utf-8-sig")
     except OSError as exc:
         raise InputError(
             context, _reason(exc), "check the path and that you may read the file."
@@ -116,6 +116,17 @@ def path_text(path: PurePath) -> str:
     return path.as_posix().encode("utf-8", "backslashreplace").decode("utf-8")
 
 
+def _may_name_a_user(folder: Path) -> bool:
+    """True for the root and for folders above the home folder, such as /Users."""
+    if folder == folder.parent:
+        return True
+    try:
+        home = Path.home().resolve()
+    except (OSError, RuntimeError):
+        return False
+    return home != folder and home.is_relative_to(folder)
+
+
 def repository_path(path: Path) -> str:
     """The path a report carries: never absolute, always with forward slashes.
 
@@ -124,12 +135,14 @@ def repository_path(path: Path) -> str:
     """
     resolved = path.resolve()
     for folder in resolved.parents:
-        if (folder / ".git").exists():  # a file, not a folder, in worktrees and submodules
+        if (folder / ".git").exists() and not _may_name_a_user(
+            folder
+        ):  # a file, not a folder, in worktrees and submodules
             return path_text(resolved.relative_to(folder))
     try:
         current = Path.cwd().resolve()
     except OSError:  # the current folder was deleted
         return path_text(PurePath(resolved.name))
-    if resolved.is_relative_to(current):
+    if resolved.is_relative_to(current) and not _may_name_a_user(current):
         return path_text(resolved.relative_to(current))
     return path_text(PurePath(resolved.name))

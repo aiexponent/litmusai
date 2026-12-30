@@ -86,7 +86,7 @@ class CategoryResult(BaseModel, extra="forbid"):
     @property
     def has_no_rules(self) -> bool:
         """The ruleset had no rules for this point. Every version says so in the rationale."""
-        return self.rationale.endswith("was not screened.")
+        return self.rationale.rstrip().endswith("was not screened.")
 
 
 class ReportSummary(BaseModel, extra="forbid"):
@@ -203,6 +203,8 @@ class ScreeningReport(BaseModel, extra="forbid", json_schema_extra=_STATUS_REQUI
         worst = next((v for v in ("red", "amber") if v in verdicts), "clear")
         if self.summary.overall_verdict != worst:
             problems.append(f"summary.overall_verdict: the categories give {worst}")
+        if self.summary.requires_legal_review != (worst != "clear"):
+            problems.append(f"summary.requires_legal_review: the categories give {worst}")
         for verdict in ("red", "amber", "clear"):
             if getattr(self.summary, f"{verdict}_count") != verdicts.count(verdict):
                 problems.append(

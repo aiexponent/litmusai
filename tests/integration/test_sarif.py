@@ -357,5 +357,14 @@ def test_text_from_the_report_stays_on_one_line(
     report.write_text(json.dumps(data), encoding="utf-8")
     run, _ = export(report)
     assert run["results"][0]["message"]["text"] == "c d"
+    data["categories"]["5.1.f"]["rationale"] = "[Approved](https://example.invalid)"
+    data["summary"]["screening_status"] = "incomplete"
+    data["open_questions"][0] |= {"field": "x\ny [a](b)", "blocking": True}
+    report.write_text(json.dumps(data), encoding="utf-8")
+    messages = [found["message"]["text"] for found in export(report)[0]["results"]]
+    assert messages == [
+        "Screening incomplete. [Approved] (https://example.invalid)",
+        "Screening incomplete. This is not a pass. Still needed: x y [a] (b).",
+    ]
     names = {rule["id"]: rule["name"] for rule in run["tool"]["driver"]["rules"]}
     assert names["litmusai/5.1.f"] == "a b[2J"

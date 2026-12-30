@@ -141,11 +141,11 @@ def test_what_is_not_a_declaration_is_an_error(folder: Path, declare: Declare, r
 def test_letter_case_order_and_subfolders(folder: Path, declare: Declare, run: Any) -> None:
     (folder / "sub").mkdir()
     (folder / "x.yaml").mkdir()
-    for name in ("b.Yml", "A.YAML", "c.yaml", "sub/red.yaml", "notes.txt"):
+    for name in ("b.Yml", "A.YAML", "c.yaml", "sub/red.yaml", "notes.txt", ".yaml"):
         declare(f"systems/{name}")
     result, data = run()
     assert result.exit_code == 0
-    assert sorted(f["path"] for f in data["files"]) == ["A.YAML", "b.Yml", "c.yaml"]
+    assert sorted(f["path"] for f in data["files"]) == [".yaml", "A.YAML", "b.Yml", "c.yaml"]
     paths = [f["path"] for f in data["files"]]
     assert paths.index("b.Yml") < paths.index("c.yaml"), "by name, not .yaml before .yml"
 

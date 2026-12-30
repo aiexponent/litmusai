@@ -275,6 +275,7 @@ class TestErrorsComeFirst:
             ["gone.yaml"],
             [declare(), "--fail-on", "redd"],
             ["--describe", "--output format for invoices", "--fail-on", "redd"],
+            ["--describe", "--output", "--fail-on", "redd"],
         ):
             assert "No report" not in litmus("screen", *args).stderr
 

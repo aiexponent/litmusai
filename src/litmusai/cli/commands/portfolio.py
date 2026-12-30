@@ -48,7 +48,7 @@ def _declarations(folder: Path) -> list[Path]:
     files = [
         entry
         for entry in list_folder(folder)
-        if entry.suffix.lower() in (".yaml", ".yml") and not os.path.isdir(entry)  # noqa: PTH112
+        if entry.name.lower().endswith((".yaml", ".yml")) and not os.path.isdir(entry)  # noqa: PTH112
     ]
     if not files:
         raise InputError(

@@ -22,7 +22,7 @@ from litmusai.wording import plain, ruleset_origin, stored_label, unchecked_sign
 
 # What could end a table cell, or start a tag, an entity, a link, a heading, a
 # quote or emphasis. An underscore inside a word, as in a field name, is harmless.
-_MARKUP = re.compile(r"[\\`*\[\]<>|#~]|&(?=#?\w+;)|(?<![^\W_])_|_(?![^\W_])|:(?=//)")
+_MARKUP = re.compile(r"[\\`*\[\]<>|#~]|&(?=#?\w+;)|(?<![^\W_])_|_(?![^\W_])|:(?=//)|(?<=www)\.|@")
 _LIST_START = re.compile(r"^(\d*)([-+=.)])")
 
 

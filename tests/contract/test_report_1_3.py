@@ -109,6 +109,30 @@ class TestContent:
         assert point["triggered_rules"][0] == amber.id
         assert point["declaration_line"] == 5
 
+    def test_the_line_is_that_of_a_fact_that_is_there(self, complete: dict[str, Any]) -> None:
+        rule = next(r for r in BUNDLED.rules if r.category == "5.1.c").model_copy(
+            update={
+                "id": "rule_c_custom",
+                "expression": "system.inputs.biometric == false and "
+                "system.outputs.emotion_inferences == true",
+                "verdict_if_triggered": "red",
+            }
+        )
+        note = rule.model_copy(
+            update={
+                "id": "rule_c_note",
+                "expression": "system.deployment_context.workplace",
+                "verdict_if_triggered": "clear",
+            }
+        )
+        ruleset = BUNDLED.model_copy(update={"rules": [*BUNDLED.rules, note, rule]})
+        lines = {"inputs.biometric": 4, "outputs.emotion_inferences": 8}
+        point = screen(complete, ruleset, line_of=lambda f: lines.get(f, 1))["categories"]["5.1.c"]
+        assert point["declaration_line"] == 8
+        assert [fact["field"] for fact in point["declared_facts"]] == list(lines), (
+            "a rule with a clear verdict is not evidence for a red one"
+        )
+
     def test_a_date_a_list_and_text_are_stored(self, complete: dict[str, Any]) -> None:
         complete["metadata"]["last_reviewed"] = "2026-04-01"
         rule = Rule(
@@ -281,6 +305,10 @@ BAD_EDITS: dict[str, tuple[Edit, str]] = {
         _set("categories/5.1.a/triggered_rules", ["rule_a_questions_not_answered"]),
         "complete, but",
     ),
+    "legal review denied": (
+        _set("summary/requires_legal_review", False),
+        "summary.requires_legal_review: the categories give red",
+    ),
     "absolute path": (_set("declaration_path", "/home/me/a.yaml"), "must be a relative path"),
     "drive letter": (_set("declaration_path", "C:\\me\\a.yaml"), "must be a relative path"),
     "server name": (_set("declaration_path", "\\\\host\\a.yaml"), "must be a relative path"),
@@ -327,6 +355,11 @@ def test_an_incomplete_report_cannot_be_edited_to_complete(complete: dict[str, A
 def test_a_point_without_rules_cannot_be_edited_away(complete: dict[str, Any]) -> None:
     report = screen(complete, one_point_ruleset())
     ScreeningReport.model_validate(report)
+    spaced = deepcopy(report)
+    spaced["summary"]["not_screened"].remove("5.1.a")
+    spaced["categories"]["5.1.a"]["rationale"] += " "
+    with pytest.raises(ValidationError, match="does not match the rationales"):
+        ScreeningReport.model_validate(spaced)
     for points in ([], report["summary"]["not_screened"] * 2):
         edited = deepcopy(report)
         edited["summary"] |= {"not_screened": points, "screening_status": "complete"}
