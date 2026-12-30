@@ -19,10 +19,11 @@ PACKAGE = "litmus-screener"
 ROOT = Path(__file__).resolve().parents[2]
 ACTION = Path(".github/actions/litmusai-screen/action.yml")
 ACTION_README = Path(".github/actions/litmusai-screen/README.md")
-INSTALL_LINE = 'python -I -m pip install -- "$LITMUS_PACKAGE"'
+INSTALL_LINE = 'python -I -m pip install -- "$LITMUS_PACKAGE" 2>&1 || rc=$?'
 INSTALL_ENV = "LITMUS_PACKAGE: ${{ inputs.package }}"
 
-_PIP_INSTALL = re.compile(r"\bpip3?\s+install\s")
+_INSTALL_WORD = re.compile(r"\binstall\b")
+_PACKAGE_REF = re.compile(rf"{PACKAGE}==([0-9][0-9A-Za-z.]*)")
 _ACTION_REF = re.compile(r"litmusai-screen@([^\s`'\")]+)")
 
 
@@ -49,8 +50,11 @@ def check_action(action_text: str, version: str) -> list[str]:
             f"{ACTION}: the default of the package input is {default!r}, expected {expected!r}."
         )
     lines = [line.strip() for line in action_text.splitlines()]
-    installs = [line for line in lines if _PIP_INSTALL.search(line) and not line.startswith("#")]
-    if installs != [INSTALL_LINE] or INSTALL_ENV not in lines:
+    code = [line for line in lines if not line.startswith("#")]
+    # Any other command with "install" in it, or a second assignment, could skip the pin.
+    installs = [line for line in code if _INSTALL_WORD.search(line)]
+    reassigned = any("LITMUS_PACKAGE=" in line for line in code)
+    if installs != [INSTALL_LINE] or INSTALL_ENV not in lines or reassigned:
         problems.append(f"{ACTION}: the only install must be the package input, as {INSTALL_LINE}.")
     return problems
 
@@ -61,6 +65,15 @@ def check_refs(name: Path | str, text: str, version: str) -> list[str]:
         f"{name}: the Action is pinned to @{ref}, expected @v{version}."
         for ref in _ACTION_REF.findall(text)
         if ref != f"v{version}"
+    ]
+
+
+def check_package_refs(name: Path | str, text: str, version: str) -> list[str]:
+    """Every `litmus-screener==<version>` must name this release."""
+    return [
+        f"{name}: names {PACKAGE}=={named.rstrip('.')}, expected {version}."
+        for named in _PACKAGE_REF.findall(text)
+        if named.rstrip(".") != version
     ]
 
 
@@ -75,6 +88,7 @@ def check(root: Path, *, tag: str | None = None, installed: str | None = None) -
     problems = check_action((root / ACTION).read_text(encoding="utf-8"), version)
     action_readme = (root / ACTION_README).read_text(encoding="utf-8")
     problems += check_refs(ACTION_README, action_readme, version)
+    problems += check_package_refs(ACTION_README, action_readme, version)
     if not _ACTION_REF.search(action_readme):
         problems.append(f"{ACTION_README}: no usage line pins the Action.")
     if installed is not None and installed != version:

@@ -47,7 +47,7 @@ jobs:
         run: python .github/scripts/release_guard.py --tag "$TAG_NAME"
       - name: Check that the tagged commit is on main
         run: |
-          if ! git merge-base --is-ancestor HEAD origin/main; then
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
             echo "::error::The tagged commit is not on main. Nothing is published."
             exit 1
           fi

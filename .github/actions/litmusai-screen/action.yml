@@ -63,13 +63,15 @@ runs:
         PYTHONSAFEPATH: "1"
       run: |
         set -euo pipefail
-        python -I -m pip install -- "$LITMUS_PACKAGE"
-        # The version output can carry text from a ruleset file, so the runner
-        # must not read workflow commands out of it.
+        # pip output and the version output can carry text from elsewhere, so
+        # the runner must not read workflow commands out of them.
         token=$(python -I -c 'import secrets; print(secrets.token_hex(16))' | tr -d '\r')
         echo "::stop-commands::$token"
         rc=0
-        litmus --version 2>&1 || rc=$?
+        python -I -m pip install -- "$LITMUS_PACKAGE" 2>&1 || rc=$?
+        if [ "$rc" -eq 0 ]; then
+          litmus --version 2>&1 || rc=$?
+        fi
         echo
         echo "::$token::"
         exit "$rc"
@@ -185,10 +187,27 @@ runs:
           echo "::warning::LitmusAI used a ruleset saved on this runner with use-ruleset."
         fi
 
+        mode=$(printf '%s' "$LITMUS_FAIL_ON" | tr '[:upper:]' '[:lower:]')
+
+        # litmus sets the exit code from the verdict. Under red and amber the
+        # report is checked again, so that a disagreement cannot pass.
+        if [ "$mode" != "none" ] && [ "$rc" -eq 0 ]; then
+          case "$mode:$verdict" in
+            red:clear | red:amber | amber:clear) ;;
+            red:red | amber:red | amber:amber)
+              echo "::error::LitmusAI: the report verdict is \"$verdict\" and meets the threshold."
+              rc=1
+              ;;
+            *)
+              echo "::error::LitmusAI: the report has no verdict this Action can read."
+              rc=2
+              ;;
+          esac
+        fi
+
         # Under red and amber only "complete" may pass. litmus exits 4 itself;
         # this also covers a report that records no status.
         if [ "$status" != "complete" ]; then
-          mode=$(printf '%s' "$LITMUS_FAIL_ON" | tr '[:upper:]' '[:lower:]')
           if [ "$mode" = "none" ]; then
             echo "::warning::LitmusAI: screening status is \"$status\". This is not a pass. The job did not fail because fail-on is none."
           else

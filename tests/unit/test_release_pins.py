@@ -113,6 +113,16 @@ def test_guard_detects_mismatch(
         ('-- "$LITMUS_PACKAGE"', "litmus-screener"),
         ("litmus --version 2>&1", "pip install litmus-screener\n        litmus --version 2>&1"),
         ("LITMUS_PACKAGE: ${{ inputs.package }}", "LITMUS_PACKAGE: litmus-screener"),
+        (
+            "rc=0\n        python -I",
+            "rc=0\n        LITMUS_PACKAGE=litmus-screener\n        python -I",
+        ),
+        (
+            "litmus --version 2>&1",
+            "python -m pip --quiet install -U litmus-screener\n          true",
+        ),
+        ("litmus --version 2>&1", "pipx install litmus-screener\n          true"),
+        ("litmus --version 2>&1", "pip install\\\n          litmus-screener"),
     ],
 )
 def test_guard_detects_an_install_that_skips_the_pin(
@@ -121,6 +131,26 @@ def test_guard_detects_an_install_that_skips_the_pin(
     _edit(checkout / ".github/actions/litmusai-screen/action.yml", old, new)
 
     assert any("only install" in problem for problem in guard.check(checkout))
+
+
+def test_install_step_is_exactly_the_reviewed_one(guard: ModuleType) -> None:
+    action = ROOT / ".github" / "actions" / "litmusai-screen" / "action.yml"
+    steps = yaml.safe_load(action.read_text(encoding="utf-8"))["runs"]["steps"]
+    step = next(step for step in steps if step["name"] == "Install LitmusAI")
+    commands = [line.strip() for line in step["run"].splitlines() if not line.startswith("#")]
+
+    assert step["env"]["LITMUS_PACKAGE"] == "${{ inputs.package }}"
+    assert [line for line in commands if "-m pip" in line] == [guard.INSTALL_LINE]
+    assert commands.index('echo "::stop-commands::$token"') < commands.index(guard.INSTALL_LINE)
+
+
+def test_guard_detects_a_stale_package_in_the_action_readme(
+    guard: ModuleType, checkout: Path, version: str
+) -> None:
+    readme = checkout / ".github/actions/litmusai-screen/README.md"
+    _edit(readme, f"litmus-screener=={version}", "litmus-screener==1.2.9")
+
+    assert any("litmus-screener==1.2.9" in problem for problem in guard.check(checkout))
 
 
 def test_guard_detects_a_stale_version(guard: ModuleType, checkout: Path, version: str) -> None:
@@ -212,7 +242,9 @@ def test_release_guard_job_checks_tag_and_main_before_installing() -> None:
     install = next(i for i, run in enumerate(runs) if "pip install" in run)
     tag = next(i for i, run in enumerate(runs) if 'release_guard.py --tag "$TAG_NAME"' in run)
     main = next(
-        i for i, run in enumerate(runs) if "merge-base --is-ancestor HEAD origin/main" in run
+        i
+        for i, run in enumerate(runs)
+        if "merge-base --is-ancestor HEAD refs/remotes/origin/main" in run
     )
 
     assert tag < install

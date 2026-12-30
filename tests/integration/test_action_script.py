@@ -278,10 +278,38 @@ def test_report_text_cannot_reach_the_outputs_or_the_log_commands(
 
     run = action("system.yaml", shim=shim)
 
-    assert run.code == 0, run.log
+    assert run.code == 2, run.log
     assert run.outputs["verdict"] == "unknown"
     assert "injected" not in run.outputs
-    assert _commands(run.log) == []
+    assert _commands(run.log) == [
+        "::error::LitmusAI: the report has no verdict this Action can read."
+    ]
+
+
+@pytest.mark.parametrize(("verdict", "fail_on"), [("red", "red"), ("amber", "amber")])
+def test_a_verdict_at_the_threshold_cannot_end_0(
+    action: Callable[..., Run], tmp_path: Path, verdict: str, fail_on: str
+) -> None:
+    report = f'{{"summary": {{"overall_verdict": "{verdict}", "screening_status": "complete"}}}}'
+    shim = _shim(tmp_path, f"echo '{report}' > litmusai-report.json")
+
+    run = action("system.yaml", shim=shim, fail_on=fail_on)
+
+    assert run.code == 1, run.log
+
+
+def test_a_saved_ruleset_is_named_and_warned_about(
+    action: Callable[..., Run], declare: Callable[..., Path]
+) -> None:
+    ruleset = ROOT / "tests/fixtures/rulesets/acme-corp-signed-v1.0.json"
+    subprocess.run([str(BIN / "litmus"), "use-ruleset", str(ruleset)], check=True)
+
+    run = action(str(declare()), fail_on="none")
+
+    assert run.outputs["ruleset-source"] == "saved"
+    assert "::warning::LitmusAI used a ruleset saved on this runner with use-ruleset." in _commands(
+        run.log
+    )
 
 
 @pytest.mark.parametrize(("status", "code"), [(2, 2), (127, 127), (1, 1)])
