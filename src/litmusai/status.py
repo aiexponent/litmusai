@@ -28,7 +28,8 @@ def missing_answers(report: ScreeningReport) -> list[OpenQuestion]:
     return [q for q in report.open_questions if q.blocking and q.field != RULESET_FIELD]
 
 
-def _optional_answers(report: ScreeningReport) -> list[OpenQuestion]:
+def optional_answers(report: ScreeningReport) -> list[OpenQuestion]:
+    """Open questions that do not decide whether the screen is complete."""
     return [q for q in report.open_questions if not q.blocking and q.field != RULESET_FIELD]
 
 
@@ -50,7 +51,8 @@ def status_sentence(report: ScreeningReport) -> str:
             )
 
 
-def _state(report: ScreeningReport, question: OpenQuestion) -> str:
+def state(report: ScreeningReport, question: OpenQuestion) -> str:
+    """Why a field is still needed."""
     if question.field not in PLACEHOLDERS:
         return "not answered"
     if plain(getattr(report.system, question.field)):
@@ -66,7 +68,7 @@ def _fact(fact: DeclaredFact) -> str:
 
 def _complete_block(report: ScreeningReport) -> list[str]:
     lines = ["  The required answers are present. LitmusAI did not check that they are true."]
-    still_open = _optional_answers(report)
+    still_open = optional_answers(report)
     if still_open:
         lines.append(
             f"  Open questions: {len(still_open)}. They do not block this status, "
@@ -81,18 +83,18 @@ def _incomplete_block(report: ScreeningReport, selection_saved: bool) -> list[st
     missing = missing_answers(report)
     if missing:
         lines.append("  The verdict below rests on partial answers. Still needed:")
-        lines += [f"    {q.field}: {_state(report, q)}" for q in missing]
+        lines += [f"    {q.field}: {state(report, q)}" for q in missing]
         lines.append("  Fill these in, then screen again.")
     points = not_screened(report)
     if points:
-        lines.append(_not_screened_line(points))
+        lines.append(not_screened_line(points))
         lines.append("  Use a ruleset that covers all ten points, then screen again.")
         source = report.ruleset_provenance.source
         if source == "explicit":
             lines.append("  To use the bundled ruleset, leave out --ruleset.")
         if source == "saved" or (source == "explicit" and selection_saved):
             lines.append("  To go back to the bundled ruleset: litmus use-ruleset --reset")
-    still_open = _optional_answers(report)
+    still_open = optional_answers(report)
     if still_open:
         lines.append("  Also open. An answer can change a verdict:")
         lines += [f"    {q.field}" for q in still_open]
@@ -110,11 +112,11 @@ def _preview_block(report: ScreeningReport) -> list[str]:
     ]
     points = not_screened(report)
     if points:
-        lines.append(_not_screened_line(points))
+        lines.append(not_screened_line(points))
     return lines
 
 
-def _not_screened_line(points: list[str]) -> str:
+def not_screened_line(points: list[str]) -> str:
     return f"  Not screened: {', '.join(points)}. The ruleset has no rules for them."
 
 

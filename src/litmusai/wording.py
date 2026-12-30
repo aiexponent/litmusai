@@ -51,6 +51,13 @@ def provenance_label(
     return plain(f"{ruleset_version} ({status})")
 
 
+def ruleset_origin(source: str, path: object, version: str) -> str:
+    """Where a ruleset came from, for people."""
+    if source == "bundled":
+        return f"bundled with litmus-screener {version}"
+    return f"{'--ruleset' if source == 'explicit' else 'saved selection'}, {path}"
+
+
 def _claims_a_checked_signature(report: Mapping[str, Any]) -> bool:
     return bool(report.get("ruleset_provenance", {}).get("signature_status") == "verified")
 

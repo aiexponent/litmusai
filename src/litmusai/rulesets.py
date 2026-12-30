@@ -19,7 +19,7 @@ from litmusai.errors import InputError, RulesetError, validation_details
 from litmusai.files import read_json, repository_path, write_text
 from litmusai.models.report import RulesetSource
 from litmusai.models.ruleset import Ruleset
-from litmusai.wording import provenance_label
+from litmusai.wording import provenance_label, ruleset_origin
 
 _RESET_FIX = "run litmus use-ruleset --reset to use the bundled ruleset."
 
@@ -68,10 +68,7 @@ class ResolvedRuleset:
 
     def describe(self) -> str:
         """Where the ruleset came from, for people."""
-        if self.source == "bundled":
-            return f"bundled with litmus-screener {__version__}"
-        origin = "--ruleset" if self.source == "explicit" else "saved selection"
-        return f"{origin}, {self.path}"
+        return ruleset_origin(self.source, self.path, __version__)
 
 
 def resolve_ruleset(explicit: Path | None = None) -> ResolvedRuleset:
