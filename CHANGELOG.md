@@ -19,8 +19,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Files are read and written as UTF-8 on every platform. On Windows, earlier versions used the system code page.
 - The lowest supported typer version is 0.12.4 (was 0.12).
 
+- **A signature block is reported as declared, not verified.** LitmusAI checks only that the block is well formed.
+  - `signature_status` in a report is `declared` (was `verified`), and the label says "review declared, identity unverified".
+  - `litmus --version` prints `ruleset_legal_status: REVIEW DECLARED` (was `REVIEWED`).
+  - `litmus diff-ruleset` reports `declared` (was `signed`) and marks a signer as `(declared)`.
+  - `use-ruleset`, `verify-ruleset` and `ruleset-info` use the same wording.
+  - Reports written by 1.0.0 to 1.2.1 still load. Markdown and SARIF exports of them carry the new label.
+- `litmus verify` says that the check covers the declared input only.
+- Values taken from a ruleset, such as the signer name, print as plain text on one line.
+
 ### Fixed
 
+- A custom ruleset without a signature block is labelled "custom ruleset, no signature block". Earlier versions said it was authored by the AiExponent panel.
 - **`litmus use-ruleset` now takes effect.** `screen`, `portfolio`, `ruleset-info` and `--version` all use the same order: `--ruleset`, then the saved selection, then the bundled ruleset. Up to 1.2.1 only `--version` read the saved selection. A selection you saved with an earlier version takes effect when you upgrade; run `litmus use-ruleset --reset` to remove it.
 - A saved ruleset that is missing or not valid stops the command with exit code 2 and names `litmus use-ruleset --reset`. `--version` used to fall back to the bundled ruleset without saying so.
 - **A rule that cannot be evaluated is an error, never "did not fire".** Every rule expression is parsed and tried when a ruleset loads, so `verify-ruleset`, `use-ruleset`, `ruleset-info`, `diff-ruleset` and `--ruleset` all refuse a broken ruleset with exit code 2 and name the rule. Earlier versions skipped the rule, and its point could come back clear.

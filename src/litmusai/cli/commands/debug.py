@@ -5,12 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import typer
-from rich.console import Console
 
 from litmusai.cli.main import app
+from litmusai.cli.render import console, print_line, safe
 from litmusai.files import read_json
-
-console = Console()
+from litmusai.wording import stored_label
 
 
 @app.command()
@@ -20,8 +19,8 @@ def debug(
     """Print the full rule-firing trace for a screening report."""
     data = read_json(report_path)
 
-    console.print(f"[bold]System:[/bold] {data.get('system', {}).get('name', 'unknown')}")
-    console.print(f"[bold]Ruleset:[/bold] {data.get('ruleset_version', 'unknown')}")
+    print_line(f"[bold]System:[/bold] {safe(data.get('system', {}).get('name', 'unknown'))}")
+    print_line(f"[bold]Ruleset:[/bold] {safe(stored_label(data))}")
     console.print(f"[bold]Overall:[/bold] {data.get('summary', {}).get('overall_verdict', '?')}")
     console.print()
 
@@ -34,10 +33,10 @@ def debug(
         # UnicodeEncodeError on non-cp1252 chars). Identical rendering on
         # UTF-8 terminals; no visual regression on macOS / Linux.
         console.print(
-            f"[{style}]{cat_id} -- {cat.get('label', '')} -> {verdict.upper()}[/{style}]",
+            f"[{style}]{cat_id} -- {safe(cat.get('label', ''))} -> {verdict.upper()}[/{style}]",
         )
         if cat.get("triggered_rules"):
             for rule_id in cat["triggered_rules"]:
-                console.print(f"  [dim]triggered:[/dim] {rule_id}")
-        console.print(f"  [dim]rationale:[/dim] {cat.get('rationale', '')}")
+                console.print(f"  [dim]triggered:[/dim] {safe(rule_id)}")
+        console.print(f"  [dim]rationale:[/dim] {safe(cat.get('rationale', ''))}")
         console.print()

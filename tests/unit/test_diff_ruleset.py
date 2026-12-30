@@ -150,7 +150,7 @@ def test_signature_status_transition_detected(
     reference_data: dict,
     ruleset: Ruleset,
 ) -> None:
-    """Going from unsigned to signed must surface as a metadata change."""
+    """Going from no signature block to one must surface as a metadata change."""
     new_data = deepcopy(reference_data)
     new_data["signature"] = {
         "signer_name": "Smith & Co LLP",
@@ -166,7 +166,7 @@ def test_signature_status_transition_detected(
     sig_changes = [c for c in diff.metadata_changes if c.field == "signature_status"]
     assert len(sig_changes) == 1
     assert sig_changes[0].old == "unsigned"
-    assert sig_changes[0].new == "signed"
+    assert sig_changes[0].new == "declared"
 
 
 def test_unchanged_count_excludes_modified(

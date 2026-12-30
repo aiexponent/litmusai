@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
@@ -20,6 +21,7 @@ from litmusai.models.report import (
 )
 from litmusai.models.ruleset import Ruleset
 from litmusai.models.system import SystemDescription
+from litmusai.wording import provenance_label
 
 REPORT_VERSION = "1.2"
 
@@ -37,8 +39,6 @@ _DISCLAIMERS = [
     ),
 ]
 
-UNREVIEWED_LABEL = "UNREVIEWED: internal panel authored, no external legal review"
-
 
 def _build_ctx(system: SystemDescription) -> dict[str, Any]:
     return {"system": system.model_dump()}
@@ -46,7 +46,6 @@ def _build_ctx(system: SystemDescription) -> dict[str, Any]:
 
 Verdict = Literal["clear", "amber", "red"]
 Confidence = Literal["high", "medium", "low"]
-SigStatus = Literal["unsigned", "verified", "invalid"]
 
 
 def _aggregate_verdict(verdicts: Sequence[str]) -> Verdict:
@@ -74,11 +73,22 @@ def format_applies_from(iso_date: str) -> str:
     return f"{d.day} {d.strftime('%B %Y')}"
 
 
+@dataclass(frozen=True, slots=True)
+class Provenance:
+    """What the caller knows about where the ruleset came from."""
+
+    bundled: bool = False
+
+
+_UNKNOWN = Provenance()
+
+
 class Screener:
     """Evaluates a SystemDescription against a Ruleset."""
 
-    def __init__(self, ruleset: Ruleset) -> None:
+    def __init__(self, ruleset: Ruleset, provenance: Provenance = _UNKNOWN) -> None:
         self._ruleset = ruleset
+        self._provenance = provenance
 
     def screen(
         self,
@@ -148,16 +158,8 @@ class Screener:
         clear_count = all_verdicts.count("clear")
 
         sig = self._ruleset.signature
-        sig_status: SigStatus
-        if sig is not None:
-            prov_label = (
-                f"{self._ruleset.ruleset_version} "
-                f"(SIGNED by: {sig.signer_name} · {sig.signed_date} · signature verified)"
-            )
-            sig_status = "verified"
-        else:
-            prov_label = f"{self._ruleset.ruleset_version} ({UNREVIEWED_LABEL})"
-            sig_status = "unsigned"
+        signer_name = sig.signer_name if sig else None
+        signed_date = sig.signed_date if sig else None
 
         return ScreeningReport(
             report_version=REPORT_VERSION,
@@ -179,10 +181,15 @@ class Screener:
                 ruleset_version=self._ruleset.ruleset_version,
                 regulation=self._ruleset.regulation,
                 effective_date=self._ruleset.effective_date,
-                signer_name=sig.signer_name if sig else None,
-                signed_date=sig.signed_date if sig else None,
-                signature_status=sig_status,
-                display_label=prov_label,
+                signer_name=signer_name,
+                signed_date=signed_date,
+                signature_status="declared" if sig else "unsigned",
+                display_label=provenance_label(
+                    self._ruleset.ruleset_version,
+                    signer_name,
+                    signed_date,
+                    self._provenance.bundled,
+                ),
             ),
             disclaimers=_DISCLAIMERS,
             overrides_applied=[],

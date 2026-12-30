@@ -107,7 +107,7 @@ def verify(
         computed_hash = sha256_hash(system_data)
 
     if computed_hash == stored_hash:
-        typer.echo("VERIFIED: input hash matches.")
+        typer.echo("VERIFIED: input hash matches. This covers the declared input only.")
         raise typer.Exit(code=ExitCode.OK)
     typer.echo("TAMPERED: input hash does not match.", err=True)
     typer.echo(f"  Stored:   {stored_hash}", err=True)

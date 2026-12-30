@@ -13,7 +13,7 @@ from litmusai import __version__
 from litmusai.categories import ARTICLE_5_CATEGORIES
 from litmusai.errors import ExitCode, LitmusError
 from litmusai.rulesets import resolve_ruleset
-from litmusai.wording import plain
+from litmusai.wording import SIGNATURE_NOT_CHECKED, plain
 
 _ISSUES_URL = "https://github.com/aiexponent/litmusai/issues"
 
@@ -81,8 +81,10 @@ def _version_callback(value: bool) -> None:
     if ruleset.signature is None:
         typer.echo("ruleset_legal_status: UNREVIEWED")
     else:
-        typer.echo("ruleset_legal_status: REVIEWED")
-        typer.echo(f"ruleset_signer: {plain(ruleset.signature.signer_name)}")
+        signer = plain(ruleset.signature.signer_name)
+        typer.echo("ruleset_legal_status: REVIEW DECLARED")
+        typer.echo(f"ruleset_signer: {signer} (declared, identity unverified)")
+        typer.echo(f"ruleset_note: {SIGNATURE_NOT_CHECKED}")
     typer.echo(f"ruleset_source: {plain(resolved.describe())}")
     raise typer.Exit()
 

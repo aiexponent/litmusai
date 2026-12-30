@@ -10,6 +10,7 @@ import typer
 from litmusai.cli.main import app
 from litmusai.errors import InputError
 from litmusai.files import read_json, write_text
+from litmusai.wording import unchecked_signature_note
 
 
 @app.command(name="export")
@@ -40,7 +41,11 @@ def export_cmd(
 
     report_data = read_json(report_path)
     if fmt_clean == "json":
+        # The stored record stays as it is; editing evidence would be worse.
         text = json.dumps(report_data, indent=2) + "\n"
+        note = unchecked_signature_note(report_data)
+        if note:
+            typer.echo(note, err=True)
     elif fmt_clean == "markdown":
         from litmusai.export.markdown_exporter import to_markdown
 

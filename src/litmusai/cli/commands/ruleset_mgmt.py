@@ -8,10 +8,20 @@ import typer
 
 from litmusai.categories import DEFAULT_RULESET_PATH
 from litmusai.cli.main import app
-from litmusai.cli.render import console, print_line, safe
-from litmusai.engine.screener import UNREVIEWED_LABEL
+from litmusai.cli.render import print_line, safe
 from litmusai.errors import InputError
-from litmusai.rulesets import load_ruleset, reset_selection, resolve_ruleset, save_selection
+from litmusai.rulesets import (
+    is_bundled_content,
+    load_ruleset,
+    reset_selection,
+    resolve_ruleset,
+    save_selection,
+)
+from litmusai.wording import REVIEW_DECLARED, UNREVIEWED_BUNDLED, UNREVIEWED_CUSTOM
+
+
+def _unreviewed(bundled: bool) -> str:
+    return UNREVIEWED_BUNDLED if bundled else UNREVIEWED_CUSTOM
 
 
 @app.command(name="use-ruleset")
@@ -37,41 +47,38 @@ def use_ruleset(
     config = save_selection(path)
 
     sig = ruleset.signature
+    print_line(f"[yellow]Active ruleset set:[/yellow] {safe(ruleset.ruleset_version)}")
     if sig:
-        console.print(f"[green]Active ruleset set:[/green] {ruleset.ruleset_version}")
-        console.print(f"  Signed by: {sig.signer_name} ({sig.signed_date})")
+        print_line(
+            f"  {REVIEW_DECLARED.capitalize()}. "
+            f"Declared signer: {safe(sig.signer_name)}, {safe(sig.signed_date)}"
+        )
     else:
-        console.print(f"[yellow]Active ruleset set:[/yellow] {ruleset.ruleset_version}")
-        console.print("  [dim]UNREVIEWED: no signature[/dim]")
+        print_line(f"  {_unreviewed(is_bundled_content(ruleset))}")
 
-    console.print(f"  Rules: {len(ruleset.rules)}")
-    console.print(f"  Config saved to: {config}")
+    print_line(f"  Rules: {len(ruleset.rules)}")
+    print_line(f"  Config saved to: {safe(config)}")
 
 
 @app.command(name="verify-ruleset")
 def verify_ruleset(
-    path: Path = typer.Argument(..., help="Path to a ruleset JSON file to verify."),
+    path: Path = typer.Argument(..., help="Path to a ruleset JSON file to check."),
 ) -> None:
-    """Verify a ruleset's structure and optional signature."""
+    """Check a ruleset's structure and rule expressions. Does not check signatures."""
     ruleset = load_ruleset(path)
 
-    console.print(f"[green]Schema valid:[/green] {ruleset.ruleset_version}")
-    console.print(f"  Regulation: {ruleset.regulation}")
-    console.print(f"  Rules: {len(ruleset.rules)}")
+    print_line(f"Schema valid: {safe(ruleset.ruleset_version)}")
+    print_line(f"  Regulation: {safe(ruleset.regulation)}")
+    print_line(f"  Rules: {len(ruleset.rules)}")
 
     if ruleset.signature:
-        console.print(f"  Signer: {ruleset.signature.signer_name}")
-        console.print(f"  Algorithm: {ruleset.signature.signature_algorithm}")
-        console.print(f"  Signed: {ruleset.signature.signed_date}")
-        console.print(
-            "  [yellow]Note: cryptographic signature verification is a planned feature; "
-            "this check is structural only.[/yellow]"
-        )
-        console.print(
-            "  Signature status: [green]PRESENT[/green] (schema valid, crypto check pending)"
-        )
+        print_line(f"  Declared signer: {safe(ruleset.signature.signer_name)}")
+        print_line(f"  Declared date: {safe(ruleset.signature.signed_date)}")
+        print_line(f"  Declared algorithm: {ruleset.signature.signature_algorithm}")
+        print_line("  Signature block: present, not checked")
+        print_line(f"  [yellow]Status: {REVIEW_DECLARED}[/yellow]")
     else:
-        console.print("  Signature: [dim]UNSIGNED[/dim]")
+        print_line("  Signature block: none")
 
 
 @app.command(name="ruleset-info")
@@ -82,10 +89,10 @@ def ruleset_info(
     resolved = resolve_ruleset(path)
     ruleset = resolved.ruleset
 
-    console.print(f"[bold]Ruleset version:[/bold] {ruleset.ruleset_version}")
-    console.print(f"[bold]Regulation:[/bold] {ruleset.regulation}")
-    console.print(f"[bold]Effective date:[/bold] {ruleset.effective_date}")
-    console.print(f"[bold]Total rules:[/bold] {len(ruleset.rules)}")
+    print_line(f"[bold]Ruleset version:[/bold] {safe(ruleset.ruleset_version)}")
+    print_line(f"[bold]Regulation:[/bold] {safe(ruleset.regulation)}")
+    print_line(f"[bold]Effective date:[/bold] {safe(ruleset.effective_date)}")
+    print_line(f"[bold]Total rules:[/bold] {len(ruleset.rules)}")
 
     source = str(path) if path is not None else resolved.describe()
     print_line(f"[bold]Source:[/bold] {safe(source)}")
@@ -94,15 +101,15 @@ def ruleset_info(
     for rule in ruleset.rules:
         categories.setdefault(rule.category, []).append(rule.id)
     for cat_id in sorted(categories):
-        console.print(f"  {cat_id}: {len(categories[cat_id])} rules")
+        print_line(f"  {cat_id}: {len(categories[cat_id])} rules")
     applies_later = sorted({r.applies_from for r in ruleset.rules if r.applies_from})
     for d in applies_later:
         later = sorted(r.category for r in ruleset.rules if r.applies_from == d)
-        console.print(f"  Rules for {', '.join(dict.fromkeys(later))} apply from {d}")
+        print_line(f"  Rules for {', '.join(dict.fromkeys(later))} apply from {d}")
 
     if ruleset.signature:
-        console.print(f"[bold]Signer:[/bold] {ruleset.signature.signer_name}")
-        console.print(f"[bold]Signed:[/bold] {ruleset.signature.signed_date}")
-        console.print("[bold]Status:[/bold] [green]SIGNED[/green]")
+        print_line(f"[bold]Declared signer:[/bold] {safe(ruleset.signature.signer_name)}")
+        print_line(f"[bold]Declared date:[/bold] {safe(ruleset.signature.signed_date)}")
+        print_line(f"[bold]Status:[/bold] [yellow]{REVIEW_DECLARED}[/yellow]")
     else:
-        console.print(f"[bold]Status:[/bold] [yellow]{UNREVIEWED_LABEL}[/yellow]")
+        print_line(f"[bold]Status:[/bold] [yellow]{_unreviewed(resolved.bundled)}[/yellow]")

@@ -19,6 +19,7 @@ from litmusai.errors import InputError, RulesetError, validation_details
 from litmusai.files import read_json, write_text
 from litmusai.models.report import RulesetSource
 from litmusai.models.ruleset import Ruleset
+from litmusai.wording import provenance_label
 
 _RESET_FIX = "run litmus use-ruleset --reset to use the bundled ruleset."
 
@@ -45,6 +46,20 @@ class ResolvedRuleset:
     ruleset: Ruleset
     source: RulesetSource
     path: Path
+
+    @property
+    def bundled(self) -> bool:
+        return self.source == "bundled" or is_bundled_content(self.ruleset)
+
+    @property
+    def label(self) -> str:
+        signature = self.ruleset.signature
+        return provenance_label(
+            self.ruleset.ruleset_version,
+            signature.signer_name if signature else None,
+            signature.signed_date if signature else None,
+            self.bundled,
+        )
 
     def describe(self) -> str:
         """Where the ruleset came from, for people."""

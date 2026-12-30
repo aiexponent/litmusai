@@ -473,8 +473,10 @@
           "title": "Signed Date"
         },
         "signature_status": {
+          "description": "unsigned: no signature block. declared: a signature block is present; LitmusAI did not check the signature, the signer or the review. verified: written by 1.0.0 to 1.2.1 for any signature block, without a check; read it as declared. invalid: reserved, never written.",
           "enum": [
             "unsigned",
+            "declared",
             "verified",
             "invalid"
           ],

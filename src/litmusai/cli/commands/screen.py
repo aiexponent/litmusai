@@ -11,7 +11,7 @@ from rich.table import Table
 from litmusai.cli.main import app
 from litmusai.cli.render import console, print_ruleset, print_ruleset_quiet
 from litmusai.declarations import load_declaration
-from litmusai.engine.screener import Screener
+from litmusai.engine.screener import Provenance, Screener
 from litmusai.errors import ExitCode, InputError
 from litmusai.files import write_text
 from litmusai.models.system import (
@@ -230,10 +230,9 @@ def _quickscreen_to_system(describe: str) -> SystemDescription:
 
 def _print_summary(report_data: dict, resolved: ResolvedRuleset) -> None:  # type: ignore[type-arg]
     summary = report_data["summary"]
-    prov = report_data["ruleset_provenance"]
 
     console.print()
-    print_ruleset(resolved, prov["display_label"])
+    print_ruleset(resolved)
     console.print(f"[bold]Input hash:[/bold] {report_data['input_hash_sha256'][:16]}...")
     console.print()
 
@@ -290,7 +289,7 @@ def screen(
 ) -> None:
     """Screen an AI system against Article 5 of the EU AI Act."""
     resolved = resolve_ruleset(ruleset_path)
-    screener = Screener(resolved.ruleset)
+    screener = Screener(resolved.ruleset, Provenance(bundled=resolved.bundled))
 
     if describe:
         system = _quickscreen_to_system(describe)

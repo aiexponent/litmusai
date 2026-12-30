@@ -4,20 +4,24 @@ from __future__ import annotations
 
 from typing import Any
 
+from litmusai.wording import stored_label, unchecked_signature_note
+
 
 def to_markdown(report: dict[str, Any]) -> str:
     lines: list[str] = []
     system = report.get("system", {})
     summary = report.get("summary", {})
-    prov = report.get("ruleset_provenance", {})
 
     lines.append(f"# LitmusAI Screening Report: {system.get('name', 'Unknown')}")
     lines.append("")
-    lines.append(f"**Ruleset:** {prov.get('display_label', 'unknown')}")
+    lines.append(f"**Ruleset:** {stored_label(report)}")
     lines.append(f"**Generated:** {report.get('generated_at', '')}")
     lines.append(f"**Input hash:** `{report.get('input_hash_sha256', '')}`")
     lines.append(f"**Overall verdict:** **{summary.get('overall_verdict', '').upper()}**")
     lines.append("")
+    note = unchecked_signature_note(report)
+    if note:
+        lines += [note, ""]
     lines.append("---")
     lines.append("")
     lines.append("## Results by Category")

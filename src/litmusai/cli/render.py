@@ -23,8 +23,8 @@ def print_line(markup: str) -> None:
     console.print(markup, soft_wrap=True, highlight=False)
 
 
-def print_ruleset(resolved: ResolvedRuleset, label: str) -> None:
-    print_line(f"[bold]Ruleset:[/bold] {safe(label)}")
+def print_ruleset(resolved: ResolvedRuleset) -> None:
+    print_line(f"[bold]Ruleset:[/bold] {safe(resolved.label)}")
     print_line(f"[bold]Ruleset source:[/bold] {safe(resolved.describe())}")
 
 

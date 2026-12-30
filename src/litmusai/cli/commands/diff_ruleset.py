@@ -15,31 +15,31 @@ from __future__ import annotations
 from pathlib import Path
 
 import typer
-from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
 from litmusai.cli.main import app
+from litmusai.cli.render import console, safe
 from litmusai.engine.diff import RulesetDiff, diff_rulesets
 from litmusai.errors import RULESETS_DIFFER, ExitCode, InputError
 from litmusai.rulesets import load_ruleset
-
-console = Console()
+from litmusai.wording import plain
 
 
 def _truncate(value: object, limit: int = 60) -> str:
-    text = str(value) if value is not None else "(none)"
+    text = plain(value) if value is not None else "(none)"
     if len(text) > limit:
-        return text[: limit - 3] + "..."
-    return text
+        text = text[: limit - 3] + "..."
+    return escape(text)
 
 
 def _render_human(diff: RulesetDiff) -> None:
     """Rich console rendering of a `RulesetDiff`."""
     header = (
         f"[bold]Ruleset diff[/bold]\n"
-        f"  old: {diff.old_ruleset_version}\n"
-        f"  new: {diff.new_ruleset_version}"
+        f"  old: {safe(diff.old_ruleset_version)}\n"
+        f"  new: {safe(diff.new_ruleset_version)}"
     )
     console.print(Panel(header, expand=False))
 

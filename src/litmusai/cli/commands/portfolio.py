@@ -11,7 +11,7 @@ from rich.table import Table
 from litmusai.cli.main import app
 from litmusai.cli.render import console, print_ruleset, safe
 from litmusai.declarations import load_declaration
-from litmusai.engine.screener import Screener
+from litmusai.engine.screener import Provenance, Screener
 from litmusai.errors import InputError, LitmusError
 from litmusai.files import write_text
 from litmusai.rulesets import resolve_ruleset
@@ -27,7 +27,7 @@ def portfolio(
 ) -> None:
     """Screen all system.yaml files in a directory."""
     resolved = resolve_ruleset(ruleset_path)
-    screener = Screener(resolved.ruleset)
+    screener = Screener(resolved.ruleset, Provenance(bundled=resolved.bundled))
 
     if not directory.is_dir():
         raise InputError(f"reading {directory}", "folder not found", "pass a folder.")
@@ -39,7 +39,7 @@ def portfolio(
             "pass the folder that holds the declarations.",
         )
 
-    print_ruleset(resolved, resolved.ruleset.ruleset_version)
+    print_ruleset(resolved)
 
     results = []
     table = Table(title="Portfolio Screening", show_lines=True)

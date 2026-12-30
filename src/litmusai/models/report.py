@@ -9,11 +9,12 @@ from typing import Literal
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from litmusai.models.system import SystemDescription
+from litmusai.wording import SIGNATURE_STATUS_DESCRIPTION
 
 Verdict = Literal["clear", "amber", "red"]
 Confidence = Literal["high", "medium", "low"]
 RulesetSource = Literal["explicit", "saved", "bundled"]
-SignatureStatus = Literal["unsigned", "verified", "invalid"]
+SignatureStatus = Literal["unsigned", "declared", "verified", "invalid"]
 
 
 class Citation(BaseModel, extra="forbid"):
@@ -46,7 +47,7 @@ class RulesetProvenance(BaseModel, extra="forbid"):
     effective_date: str
     signer_name: str | None = None
     signed_date: str | None = None
-    signature_status: SignatureStatus
+    signature_status: SignatureStatus = Field(..., description=SIGNATURE_STATUS_DESCRIPTION)
     display_label: str
 
 

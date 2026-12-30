@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from litmusai.wording import stored_label
+
 
 def to_sarif(report: dict[str, Any]) -> dict[str, Any]:
     """Convert a LitmusAI screening report to SARIF 2.1.0 format."""
@@ -41,8 +43,6 @@ def to_sarif(report: dict[str, Any]) -> dict[str, Any]:
             }
         )
 
-    prov = report.get("ruleset_provenance", {})
-
     return {
         "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json",
         "version": "2.1.0",
@@ -56,7 +56,7 @@ def to_sarif(report: dict[str, Any]) -> dict[str, Any]:
                         "rules": rules,
                         "properties": {
                             "ruleset_version": report.get("ruleset_version", ""),
-                            "ruleset_provenance": prov.get("display_label", ""),
+                            "ruleset_provenance": stored_label(report),
                         },
                     }
                 },

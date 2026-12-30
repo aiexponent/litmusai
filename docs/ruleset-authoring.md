@@ -1,6 +1,6 @@
 # Bring Your Own Ruleset (BYO)
 
-LitmusAI ships with a reference ruleset authored by AiExponent's internal panel. If your organisation needs a lawyer-signed interpretation, you can author your own.
+LitmusAI ships with a reference ruleset authored by AiExponent's internal panel. If you want to screen with your lawyer's ruleset, you can author your own.
 
 ## Ruleset Schema
 
@@ -81,6 +81,8 @@ Two fields added for Article 5(1)(c) in the same release: `inputs.social_behavio
 
 ### Signature block (optional)
 
+Add this block only if the named signer reviewed this exact file and agreed to be named. Adding it declares that review to everyone who reads a report. LitmusAI does not check it.
+
 ```json
 {
   "signer_name": "Smith & Co LLP",
@@ -93,7 +95,7 @@ Two fields added for Article 5(1)(c) in the same release: `inputs.social_behavio
 }
 ```
 
-Supported algorithms: `sha256`, `pgp-detached`, `x509-pkcs7`.
+The algorithm field is a label: `sha256`, `pgp-detached` or `x509-pkcs7`. LitmusAI does not check the signature.
 
 ## Worked example: `acme-corp-signed-v1.0.json`
 
@@ -112,10 +114,8 @@ It demonstrates every concept from the schema sections above:
 - The `sha256` signature algorithm
 
 The signature in the fixture is a placeholder hex string for testing
-purposes only; production rulesets must carry a real cryptographic
-signature over the canonical JSON of the rules array. The signature
-algorithm column tells LitmusAI how to verify; supported values are
-`sha256` (HMAC-style), `pgp-detached`, and `x509-pkcs7`.
+purposes only. The algorithm field is a label. LitmusAI does not check
+the signature.
 
 To try it end-to-end:
 
@@ -126,9 +126,10 @@ litmus ruleset-info
 litmus screen examples/example-clear.yaml
 ```
 
-The report header will show `ruleset: acme-corp-v1.0 (SIGNED by: Smith
-& Co LLP · 2026-05-01 · signature verified)` instead of the default
-`UNREVIEWED` provenance.
+Reports then show `acme-corp-v1.0 (review declared, identity unverified;
+declared signer: Smith & Co LLP, 2026-05-01)` instead of the default
+`UNREVIEWED` provenance. Run `litmus use-ruleset --reset` afterwards to go
+back to the bundled ruleset.
 
 ## Using Your Ruleset
 
@@ -153,16 +154,24 @@ Every command picks the ruleset in the same order: the `--ruleset` path, then th
 
 ## Provenance in Reports
 
-When using a signed ruleset, every report header shows:
+When the ruleset has a signature block, every report shows:
 
 ```
-ruleset: your-org-v1.0 (SIGNED by: Smith & Co LLP · 2026-05-01 · signature verified)
+your-org-v1.0 (review declared, identity unverified; declared signer: Smith & Co LLP, 2026-05-01)
+```
+
+"Review declared" means the ruleset file contains a signature block naming a signer and a date. LitmusAI checks that the block is well formed. It does not check the signature, who the signer is, whether they are qualified, or whether they reviewed the rules. Confirm those with the signer before you rely on the ruleset.
+
+When the ruleset has no signature block:
+
+```
+your-org-v1.0 (UNREVIEWED: custom ruleset, no signature block)
 ```
 
 When using the default reference ruleset:
 
 ```
-ruleset: ruleset-2024-1689-v1.2 (UNREVIEWED: internal panel authored, no external legal review)
+ruleset-2024-1689-v1.2 (UNREVIEWED: internal panel authored, no external legal review)
 ```
 
 ---

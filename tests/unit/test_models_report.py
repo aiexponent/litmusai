@@ -145,7 +145,19 @@ class TestRulesetProvenance:
         assert p.signature_status == "unsigned"
         assert "UNREVIEWED" in p.display_label
 
-    def test_signed_ruleset(self) -> None:
+    def test_declared_review(self) -> None:
+        p = RulesetProvenance(
+            ruleset_version="acme-corp-v1.0",
+            regulation="Regulation (EU) 2024/1689",
+            effective_date="2025-02-02",
+            signer_name="Smith & Co LLP",
+            signed_date="2026-05-01",
+            signature_status="declared",
+            display_label="acme-corp-v1.0 (review declared, identity unverified; declared signer: Smith & Co LLP, 2026-05-01)",
+        )
+        assert p.signature_status == "declared"
+
+    def test_report_from_1_2_1_with_status_verified_still_loads(self) -> None:
         p = RulesetProvenance(
             ruleset_version="acme-corp-v1.0",
             regulation="Regulation (EU) 2024/1689",
