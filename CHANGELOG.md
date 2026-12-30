@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Files are read and written as UTF-8 on every platform. On Windows, earlier versions used the system code page.
 - The lowest supported typer version is 0.12.4 (was 0.12).
 
+### Fixed
+
+- **A rule that cannot be evaluated is an error, never "did not fire".** Every rule expression is parsed and tried when a ruleset loads, so `verify-ruleset`, `use-ruleset`, `ruleset-info`, `diff-ruleset` and `--ruleset` all refuse a broken ruleset with exit code 2 and name the rule. Earlier versions skipped the rule, and its point could come back clear.
+- `contains()` and `starts_with()` are false when an optional text field is empty. Earlier versions treated this as an evaluation error.
+
 ## [1.2.1] - 2026-11-03
 
 > Wording only. Rules, ruleset `ruleset-2024-1689-v1.2`, verdicts and report schema are those of 1.2.0.

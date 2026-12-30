@@ -63,6 +63,17 @@ class RulesetError(LitmusError):
     """A ruleset that cannot be read or used."""
 
 
+class RuleEvaluationError(RulesetError):
+    """A rule failed on a declaration, so its point was not screened."""
+
+    def __init__(self, rule_id: str, problem: str) -> None:
+        super().__init__(
+            f"in rule {rule_id}",
+            f"the expression cannot be evaluated: {problem}",
+            "correct the rule, then run litmus verify-ruleset on the ruleset file.",
+        )
+
+
 class ReportError(LitmusError):
     """A file that is not a usable LitmusAI report."""
 

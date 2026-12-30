@@ -20,12 +20,16 @@ access outside the 'system.*' namespace.
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, Union
 
 
 class ExpressionError(Exception):
     """Raised for syntactically invalid or forbidden expressions."""
+
+
+_TOO_DEEP = "Expression is nested too deeply"
 
 
 # ── Tokeniser ──
@@ -442,18 +446,20 @@ def _interpret(node: ASTNode, ctx: dict[str, Any]) -> Any:
 
 def _call_function(node: FuncCall, ctx: dict[str, Any]) -> Any:
     args = [_interpret(a, ctx) for a in node.args]
+    return _apply_function(node.name, args)
 
-    if node.name == "contains":
-        if len(args) != 2 or not isinstance(args[0], str) or not isinstance(args[1], str):
-            raise ExpressionError("contains() requires two string arguments")
-        return args[1] in args[0]
 
-    if node.name == "starts_with":
-        if len(args) != 2 or not isinstance(args[0], str) or not isinstance(args[1], str):
-            raise ExpressionError("starts_with() requires two string arguments")
-        return args[0].startswith(args[1])
+def _apply_function(name: str, args: list[Any]) -> Any:
+    if name in ("contains", "starts_with"):
+        # None is an optional text field left empty: nothing to match, so false.
+        if len(args) != 2 or not all(a is None or isinstance(a, str) for a in args):
+            raise ExpressionError(f"{name}() requires two string arguments")
+        text, part = args
+        if text is None or part is None:
+            return False
+        return part in text if name == "contains" else text.startswith(part)
 
-    if node.name == "has_jurisdiction":
+    if name == "has_jurisdiction":
         if len(args) != 2:
             raise ExpressionError("has_jurisdiction() requires two arguments")
         sys_data, jurisdiction = args
@@ -461,7 +467,7 @@ def _call_function(node: FuncCall, ctx: dict[str, Any]) -> Any:
             raise ExpressionError("has_jurisdiction(system, jurisdiction_string)")
         return jurisdiction in sys_data.get("deployment_jurisdictions", [])
 
-    if node.name == "targets_population":
+    if name == "targets_population":
         if len(args) != 2:
             raise ExpressionError("targets_population() requires two arguments")
         sys_data, population = args
@@ -471,7 +477,7 @@ def _call_function(node: FuncCall, ctx: dict[str, Any]) -> Any:
         cats = pop.get("categories", []) if isinstance(pop, dict) else []
         return population in cats
 
-    raise ExpressionError(f"Unknown function: {node.name}")  # pragma: no cover
+    raise ExpressionError(f"Unknown function: {name}")  # pragma: no cover
 
 
 def evaluate(expr: str, ctx: dict[str, Any]) -> Any:
@@ -480,4 +486,96 @@ def evaluate(expr: str, ctx: dict[str, Any]) -> Any:
     Returns bool, str, int, float, list, or None.
     Raises ExpressionError for invalid or forbidden expressions.
     """
-    return _interpret(parse(expr), ctx)
+    try:
+        return _interpret(parse(expr), ctx)
+    except RecursionError:
+        raise ExpressionError(_TOO_DEEP) from None
+
+
+# ── Checks made when a ruleset loads ──
+
+_SYSTEM_FUNCTIONS = {
+    "has_jurisdiction": "deployment_jurisdictions",
+    "targets_population": "subject_population.categories",
+}
+
+
+def _is_system(node: ASTNode) -> bool:
+    return isinstance(node, FieldAccess) and node.path == "system"
+
+
+def _check_node(node: ASTNode, ctx: dict[str, Any]) -> Any:
+    """`_interpret` without short-circuits, so every branch of the rule is evaluated."""
+    if isinstance(node, FieldAccess):
+        value = _resolve_field(node.path, ctx)
+        if isinstance(value, dict):
+            raise ExpressionError(f"{node.path!r} is a block of fields, not one field")
+        return value
+
+    if isinstance(node, UnaryOp):
+        return not _check_node(node.operand, ctx)
+
+    if isinstance(node, BinaryOp):
+        left, right = _check_node(node.left, ctx), _check_node(node.right, ctx)
+        if node.op == "and":
+            return bool(left and right)
+        if node.op == "or":
+            return bool(left or right)
+        return left == right if node.op == "==" else left != right
+
+    if isinstance(node, InOp):
+        _check_node(node.element, ctx)
+        _check_node(node.collection, ctx)
+        return _interpret(node, ctx)
+
+    if isinstance(node, FuncCall):
+        if node.name not in _SYSTEM_FUNCTIONS:
+            return _apply_function(node.name, [_check_node(a, ctx) for a in node.args])
+        if not node.args or not _is_system(node.args[0]):
+            # Any other block would make the function false for every declaration.
+            raise ExpressionError(f"the first argument of {node.name}() must be 'system'")
+        rest = [_check_node(a, ctx) for a in node.args[1:]]
+        return _apply_function(node.name, [ctx["system"], *rest])
+
+    return _interpret(node, ctx)
+
+
+def check(expr: str, contexts: Sequence[dict[str, Any]]) -> None:
+    """Parse, then evaluate every part of the expression in each context.
+
+    Raises ExpressionError on the first problem. Stricter than `evaluate`: an
+    unknown field counts even where `and` or `or` would have skipped it.
+    """
+    try:
+        tree = parse(expr)
+        for ctx in contexts:
+            _check_node(tree, ctx)
+    except RecursionError:
+        raise ExpressionError(_TOO_DEEP) from None
+
+
+def _fields(node: ASTNode) -> Iterator[str]:
+    if isinstance(node, FieldAccess):
+        if node.path != "system":
+            yield node.path.removeprefix("system.")
+    elif isinstance(node, UnaryOp):
+        yield from _fields(node.operand)
+    elif isinstance(node, BinaryOp):
+        yield from _fields(node.left)
+        yield from _fields(node.right)
+    elif isinstance(node, InOp):
+        yield from _fields(node.element)
+        yield from _fields(node.collection)
+    elif isinstance(node, FuncCall):
+        if node.name in _SYSTEM_FUNCTIONS:
+            yield _SYSTEM_FUNCTIONS[node.name]
+        for arg in node.args:
+            yield from _fields(arg)
+
+
+def field_paths(expr: str) -> tuple[str, ...]:
+    """The declaration fields the expression reads, in order, without the "system." prefix."""
+    try:
+        return tuple(dict.fromkeys(_fields(parse(expr))))
+    except RecursionError:
+        raise ExpressionError(_TOO_DEEP) from None

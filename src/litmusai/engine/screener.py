@@ -10,6 +10,7 @@ from litmusai import __version__
 from litmusai.categories import ARTICLE_5_CATEGORIES, CATEGORY_LABELS
 from litmusai.engine.expression import ExpressionError, evaluate
 from litmusai.engine.hashing import sha256_hash
+from litmusai.errors import RuleEvaluationError
 from litmusai.models.report import (
     CategoryResult,
     Citation,
@@ -103,8 +104,8 @@ class Screener:
             for rule in cat_rules:
                 try:
                     fired = evaluate(rule.expression, ctx)
-                except ExpressionError:
-                    fired = False
+                except ExpressionError as exc:
+                    raise RuleEvaluationError(rule.id, str(exc)) from exc
 
                 if fired:
                     triggered.append(rule.id)

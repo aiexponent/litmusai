@@ -50,6 +50,15 @@ Rules use a constrained expression language (not Python). Supported:
 - **Functions:** `contains()`, `starts_with()`, `has_jurisdiction()`, `targets_population()`
 - **Parentheses:** `(a or b) and c`
 
+LitmusAI checks every expression when it loads a ruleset, and refuses the file if one rule cannot be evaluated. The error names the rule. It checks that:
+
+- every field exists in the declaration, also after an `and` or `or`;
+- `in` is used on a list, and `contains()` and `starts_with()` on text;
+- the first argument of `has_jurisdiction()` and `targets_population()` is `system`;
+- a whole block such as `system.inputs` is not used as a value.
+
+`contains()` and `starts_with()` are false when a text field is empty.
+
 ### Declaration fields for points (ba) and (bb)
 
 The `generative_media` block of `system.yaml` carries the facts those rules test. Every field is a boolean that defaults to `false`, so a `system.yaml` written for an earlier version stays valid.
