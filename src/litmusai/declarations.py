@@ -56,27 +56,20 @@ class LoadedDeclaration:
         for name in field_path.split("."):
             if not isinstance(node, yaml.MappingNode):
                 break
-            # Keys merged in with `<<` come first, and the last one counts.
-            matches = [(key, value) for key, value in node.value if key.value == name]
-            if not matches:
+            match = next(((key, value) for key, value in node.value if key.value == name), None)
+            if match is None:
                 break
-            key, node = matches[-1]
+            key, node = match
             line = key.start_mark.line + 1
         return line
 
 
-def _identity(key: yaml.ScalarNode) -> tuple[str, str]:
-    """What makes two keys the same once PyYAML has built the values."""
-    if key.tag == "tag:yaml.org,2002:merge":
-        return key.tag, ""  # any key with this tag merges, whatever it is called
-    if key.tag == "tag:yaml.org,2002:value":
-        return "tag:yaml.org,2002:str", key.value  # PyYAML turns it into text
-    return key.tag, key.value
+_MERGE_TAG = "tag:yaml.org,2002:merge"  # what an unquoted `<<` gets
 
 
-def _repeated_keys(root: yaml.Node) -> list[str]:
-    """One sentence for every key given twice in one block, in file order."""
-    found: list[tuple[int, str]] = []
+def _blocks(root: yaml.Node) -> list[tuple[str, yaml.MappingNode]]:
+    """Every block of keys in the file, with the dotted path in front of its keys."""
+    found: list[tuple[str, yaml.MappingNode]] = []
     visited: set[int] = set()
     pending: list[tuple[str, yaml.Node]] = [("", root)]
     while pending:
@@ -87,19 +80,45 @@ def _repeated_keys(root: yaml.Node) -> list[str]:
         if isinstance(node, yaml.SequenceNode):
             pending += [(prefix, item) for item in node.value]
         elif isinstance(node, yaml.MappingNode):
-            first_lines: dict[tuple[str, str], int] = {}
-            for key, value in node.value:
-                if not isinstance(key, yaml.ScalarNode):
-                    continue  # a list or block as a key is refused by the constructor
-                name, line = f"{prefix}{key.value}", key.start_mark.line + 1
-                first = first_lines.get(_identity(key))
-                if first is None:
-                    first_lines[_identity(key)] = line
-                else:
-                    sentence = f"the key '{name}' on line {line} is repeated"
-                    found.append((line, f"{sentence}; it is already on line {first}"))
-                pending.append((f"{name}.", value))
+            found.append((prefix, node))
+            pending += [(f"{prefix}{key.value}.", value) for key, value in node.value]
+    return found
+
+
+def _in_file_order(found: list[tuple[int, str]]) -> list[str]:
     return [sentence for _, sentence in sorted(found, key=lambda item: item[0])]
+
+
+def _refused_keys(root: yaml.Node) -> list[str]:
+    """One sentence for every key that could change an answer without showing it."""
+    found = []
+    for _, block in _blocks(root):
+        for key, _ in block.value:
+            line = key.start_mark.line + 1
+            if key.tag == _MERGE_TAG:
+                why = f"the merge key '<<' on line {line} is not accepted"
+                found.append((line, f"{why}, because it can hide an answer"))
+            elif not isinstance(key, yaml.ScalarNode):
+                # PyYAML can turn one into text: `? !!str {=: outputs}` is the key "outputs".
+                found.append((line, f"the key on line {line} is a block or a list, not a name"))
+    return _in_file_order(found)
+
+
+def _repeated_keys(root: yaml.Node) -> list[str]:
+    """One sentence for every key given twice in one block."""
+    found = []
+    for prefix, block in _blocks(root):
+        first_lines: dict[tuple[str, str], int] = {}
+        for key, _ in block.value:
+            line = key.start_mark.line + 1
+            # PyYAML turns a key tagged !!value into text.
+            identity = key.tag.replace("2002:value", "2002:str"), key.value
+            if identity in first_lines:
+                sentence = f"the key '{prefix}{key.value}' on line {line} is repeated"
+                found.append((line, f"{sentence}; it is already on line {first_lines[identity]}"))
+            else:
+                first_lines[identity] = line
+    return _in_file_order(found)
 
 
 def _parse(context: str, text: str) -> tuple[yaml.Node | None, Any]:
@@ -109,12 +128,15 @@ def _parse(context: str, text: str) -> tuple[yaml.Node | None, Any]:
         root = loader.get_single_node()
         if root is None:
             return None, None
+        refused = _refused_keys(root)
+        if refused:
+            fix = "write the fields out in full, then run again."
+            raise InputError(context, refused[0], fix, refused[1:])
         # PyYAML keeps the last of two equal keys, so a second one can hide an answer.
         repeated = _repeated_keys(root)
         if repeated:
-            raise InputError(
-                context, repeated[0], "keep one of them, then run again.", repeated[1:]
-            )
+            fix = "keep the one that is true, then run again."
+            raise InputError(context, repeated[0], fix, repeated[1:])
         return root, loader.construct_document(root)
     except _YAML_ERRORS as exc:
         raise InputError(context, _yaml_problem(exc), "correct the file.") from exc

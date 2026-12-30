@@ -60,7 +60,6 @@ class TestRepeatedKeys:
             # PyYAML turns a key tagged !!value into text, so it replaces the first one.
             ("!!value outputs: {}\n", "outputs", 13, 10),
             ("  !!value emotion_inferences: false\n", "outputs.emotion_inferences", 13, 11),
-            ("<<: {scope: {}}\n!!merge more: {scope: {role: deployer}}\n", "more", 14, 13),
         ],
         ids=[
             "block",
@@ -70,7 +69,6 @@ class TestRepeatedKeys:
             "one line",
             "value tag",
             "value tag inside",
-            "merge tag",
         ],
     )
     def test_key_and_line_are_named(
@@ -120,16 +118,6 @@ class TestRepeatedKeys:
         path = write(tmp_path, BASE + "inputs: {other: a}\ndeployment_context: {other: b}\n")
         assert load_declaration(path).system.inputs.other == "a"
 
-    def test_merge_key_with_an_override_is_fine(self, tmp_path: Path) -> None:
-        text = BASE.replace(
-            "outputs:\n", "outputs:\n  <<: {emotion_inferences: false, other: merged}\n"
-        )
-        loaded = load_declaration(write(tmp_path, text))
-        assert loaded.system.outputs.emotion_inferences is True
-        assert loaded.system.outputs.other == "merged"
-        assert loaded.line_of("outputs.emotion_inferences") == 12
-        assert loaded.line_of("outputs.other") == 11
-
     def test_self_referencing_alias_ends(self, tmp_path: Path) -> None:
         path = write(tmp_path, BASE + "mitigations: &loop [*loop]\n")
         with pytest.raises(InputError):
@@ -144,6 +132,63 @@ class TestRepeatedKeys:
 
     def test_template_loads(self, tmp_path: Path) -> None:
         assert load_declaration(write(tmp_path, _TEMPLATE)).system.name == "My AI System"
+
+
+class TestKeysThatCouldHideAnAnswer:
+    """PyYAML would accept each of these, and the block in plain sight would not count."""
+
+    REASON = "the merge key '<<' on line {} is not accepted, because it can hide an answer"
+
+    @pytest.mark.parametrize(
+        ("text", "line"),
+        [
+            # An empty block beside a merged one: the merged answers are dropped.
+            (BASE.replace("outputs:\n", "answers: &a\n  outputs:\n", 1) + "<<: *a\n", 14),
+            (BASE + "<<: {outputs: {}}\n", 13),
+            (BASE + "  <<: {individual_scores: true}\n", 13),
+            (BASE + "scope: {<<: {role: both}}\n", 13),
+            (BASE + "<<: [{scope: {role: both}}]\n", 13),
+            (BASE + "!!merge more: {scope: {role: both}}\n", 13),
+            (BASE + "mitigations:\n  - {<<: {a: b}}\n", 14),
+        ],
+        ids=["empty beside merged", "top", "nested", "flow", "list", "tag", "inside a list"],
+    )
+    def test_a_merge_key_is_refused(self, text: str, line: int, tmp_path: Path) -> None:
+        path = write(tmp_path, text)
+        with pytest.raises(InputError) as caught:
+            load_declaration(path)
+        assert caught.value.lines() == [
+            f"Error reading {path}: {self.REASON.format(line)}. "
+            "Fix: write the fields out in full, then run again."
+        ]
+
+    def test_the_red_example_cannot_be_hidden_by_a_merged_block(self, tmp_path: Path) -> None:
+        """Before: COMPLETE, CLEAR and exit 0, with the red answers still in the file."""
+        lines = (REPOSITORY / "examples" / "example-red.yaml").read_text("utf-8").splitlines()
+        start = lines.index("outputs:")
+        end = next(i for i in range(start + 1, len(lines)) if lines[i][:1].isalpha())
+        answers = ["<<:", *(f"  {line}" for line in lines[start:end])]
+        text = "\n".join([*lines[:start], *answers, "outputs: {}", *lines[end:]])
+        hidden = yaml.safe_load(text)
+        assert hidden["outputs"] == {}
+        path = write(tmp_path, text)
+        report = tmp_path / "r.json"
+        result = CliRunner().invoke(app, ["screen", str(path), "-o", str(report)])
+        assert result.exit_code == 2
+        assert self.REASON.format(start + 1) in result.stderr
+        assert not report.exists()
+
+    @pytest.mark.parametrize("key", ["!!str {=: outputs}", "[outputs]", "{a: b}", "!!merge [a]"])
+    def test_a_key_that_is_not_a_name_is_refused(self, key: str, tmp_path: Path) -> None:
+        path = write(tmp_path, BASE + f"? {key}\n: {{}}\n")
+        with pytest.raises(InputError, match="on line 13 is"):
+            load_declaration(path)
+
+    def test_aliases_and_a_quoted_name_are_not_merge_keys(self, tmp_path: Path) -> None:
+        path = write(tmp_path, BASE + "inputs: {other: &t x}\ndeployment_context: {other: *t}\n")
+        assert load_declaration(path).system.deployment_context.other == "x"
+        with pytest.raises(InputError, match="fields that are missing or not valid"):
+            load_declaration(write(tmp_path, BASE + "'<<': {scope: {}}\n"))
 
 
 class TestLineOf:
