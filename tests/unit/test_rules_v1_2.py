@@ -352,4 +352,4 @@ class TestPartialAnswers:
     def test_rationale_states_the_computed_confidence(self, screener, minimal_system_dict) -> None:
         result = screener.screen(_system(minimal_system_dict)).categories["5.1.a"]
         assert result.confidence == "low"
-        assert "with low confidence" in result.rationale
+        assert "Confidence: low." in result.rationale

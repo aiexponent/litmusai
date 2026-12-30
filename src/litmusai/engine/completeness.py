@@ -128,6 +128,11 @@ def _unanswered(
     return questions
 
 
+def points_with_blank_answers(system: SystemDescription) -> set[str]:
+    """The points with an `influence` question that is not answered."""
+    return {p for q in _unanswered(system, INFLUENCE, blocking=True) for p in q.points}
+
+
 def open_questions(
     system: SystemDescription,
     *,

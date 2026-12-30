@@ -9,7 +9,12 @@ from typing import Any, Literal
 
 from litmusai import __version__
 from litmusai.categories import ARTICLE_5_CATEGORIES, CATEGORY_LABELS
-from litmusai.engine.completeness import UNANSWERED, open_questions, screening_status
+from litmusai.engine.completeness import (
+    UNANSWERED,
+    open_questions,
+    points_with_blank_answers,
+    screening_status,
+)
 from litmusai.engine.expression import ExpressionError, evaluate, field_paths
 from litmusai.engine.hashing import sha256_hash
 from litmusai.errors import RuleEvaluationError
@@ -146,6 +151,7 @@ class Screener:
         ts = timestamp or datetime.now(tz=UTC)
 
         category_results: dict[str, CategoryResult] = {}
+        blank = points_with_blank_answers(system)
 
         for cat_id in ARTICLE_5_CATEGORIES:
             cat_rules = [r for r in self._ruleset.rules if r.category == cat_id]
@@ -202,7 +208,13 @@ class Screener:
                 verdict=verdict,
                 confidence=confidence,
                 rationale=self._build_rationale(
-                    cat_id, verdict, triggered, not_screened, sorted(applies_from), confidence
+                    cat_id,
+                    verdict,
+                    triggered,
+                    not_screened,
+                    sorted(applies_from),
+                    confidence,
+                    has_blank_answers=cat_id in blank,
                 ),
                 triggered_rules=triggered,
                 regulation_citations=citations,
@@ -280,7 +292,9 @@ class Screener:
         triggered: list[str],
         not_screened: bool,
         applies_from: list[str],
-        confidence: str = "high",
+        confidence: str,
+        *,
+        has_blank_answers: bool,
     ) -> str:
         label = CATEGORY_LABELS.get(cat_id, cat_id)
         if not_screened:
@@ -288,21 +302,22 @@ class Screener:
                 f"The active ruleset has no rules for {label}; Article {cat_id} was not screened."
             )
         rules_str = ", ".join(triggered)
-        if verdict == "clear" and triggered:
-            # Only notice rules give a clear verdict (for example the point (a)
-            # and (b) questions left unanswered). They lower confidence.
-            text = f"Clear for {label}, with {confidence} confidence. Rules triggered: {rules_str}."
-            if confidence != "high":
-                text += (
-                    f" The declaration does not answer this point's questions; answer them "
-                    f"in system.yaml to screen Article {cat_id} on its legal elements."
-                )
-            return text
         if verdict == "clear":
-            return (
-                f"No rules triggered for {label} on the declared facts. "
-                f"This does not confirm that Article {cat_id} does not apply."
-            )
+            if has_blank_answers:
+                text = (
+                    f"No rule gave red or amber for {label}, but not all questions for Article "
+                    f"{cat_id} are answered. This is not a pass. Answer them in system.yaml, "
+                    "then screen again."
+                )
+            else:
+                nothing = "No rule gave red or amber" if triggered else "No rules triggered"
+                text = (
+                    f"{nothing} for {label} on the declared facts. "
+                    f"This does not confirm that Article {cat_id} does not apply."
+                )
+            if triggered:
+                text += f" Rules triggered: {rules_str}. Confidence: {confidence}."
+            return text
         if verdict == "amber":
             text = (
                 f"Amber for {label}. Rules triggered: {rules_str}. "

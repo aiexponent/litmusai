@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`litmus screen --describe` is labelled a preview.** The terminal says PREVIEW and lists the facts inferred from the text, and the report has `screening_status` "preview" and `inferred_facts`. What it infers has not changed: it matches English keywords and does not understand denials, and the help text now says so.
 - `litmus screen` prints the screening status above the results, with the questions that are still open. The verdict and the sentence that belongs to it follow the table.
 - `litmus screen`, `litmus debug`, the Markdown export and the portfolio table never show a bare `CLEAR` for a screen that is not complete. Reports from before 1.3 are marked "completeness not recorded".
-- The wording of two report fields changed: the rationale of a clear point says "on the declared facts", and the penalty names the lower limit for SMEs (Art. 99(6)).
+- The wording of two report fields changed: the rationale of a clear point says "on the declared facts", or that not all of its questions are answered, and the penalty names the lower limit for SMEs (Art. 99(6)).
 - `litmus verify` says that the check covers the declared input only.
 - Text taken from a file, such as a signer or system name, prints as written and on one line.
 

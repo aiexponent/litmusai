@@ -51,9 +51,11 @@ def status_sentence(report: ScreeningReport) -> str:
 
 
 def _state(report: ScreeningReport, question: OpenQuestion) -> str:
-    if question.field in PLACEHOLDERS and plain(getattr(report.system, question.field)):
+    if question.field not in PLACEHOLDERS:
+        return "not answered"
+    if plain(getattr(report.system, question.field)):
         return "still has the litmus init placeholder text"
-    return "not answered"
+    return "blank"
 
 
 def _fact(fact: DeclaredFact) -> str:

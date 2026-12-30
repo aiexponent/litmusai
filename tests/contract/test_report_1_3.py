@@ -14,7 +14,7 @@ import pytest
 from pydantic import ValidationError
 from typer.testing import CliRunner
 
-from litmusai.categories import DEFAULT_RULESET_PATH
+from litmusai.categories import DEFAULT_RULESET_PATH, PREVIOUS_RULESET_PATH
 from litmusai.cli.main import app
 from litmusai.engine.screener import Provenance, Screener
 from litmusai.errors import ReportError, RuleEvaluationError
@@ -150,6 +150,49 @@ class TestContent:
         assert report["categories"]["5.1.c"]["rationale"] == (
             "No rules triggered for Social scoring on the declared facts. "
             "This does not confirm that Article 5.1.c does not apply."
+        )
+
+    BLANK = (
+        "No rule gave red or amber for Harmful manipulation, but not all questions for Article "
+        "5.1.a are answered. This is not a pass. Answer them in system.yaml, then screen again."
+    )
+
+    def test_a_clear_point_with_a_blank_question(self, complete: dict[str, Any]) -> None:
+        """With and without a notice rule in the ruleset, and in a preview."""
+        del complete["influence"]
+        noticed = " Rules triggered: rule_a_questions_not_answered. Confidence: low."
+        older = load_ruleset(PREVIOUS_RULESET_PATH)
+        for ruleset, options, end in (
+            (BUNDLED, {}, noticed),
+            (older, {}, ""),
+            (BUNDLED, {"inferred_facts": []}, noticed),
+        ):
+            points = screen(complete, ruleset, **options)["categories"]
+            assert points["5.1.a"]["rationale"] == self.BLANK + end
+            assert "not all questions for Article 5.1.b are" in points["5.1.b"]["rationale"]
+            assert "not all questions" not in points["5.1.c"]["rationale"]
+
+    def test_a_blank_question_counts_for_its_own_points(self, complete: dict[str, Any]) -> None:
+        complete["influence"] = ANSWERS | {"exploits_vulnerability": "not_answered"}
+        points = screen(complete)["categories"]
+        assert "not all questions" not in points["5.1.a"]["rationale"]
+        assert "not all questions" in points["5.1.b"]["rationale"]
+
+    def test_a_clear_rule_that_fires_when_nothing_is_blank(self, complete: dict[str, Any]) -> None:
+        note = BUNDLED.rules[0].model_copy(
+            update={
+                "id": "rule_c_note",
+                "category": "5.1.c",
+                "expression": "system.outputs.emotion_inferences",
+                "verdict_if_triggered": "clear",
+                "confidence_delta": None,
+            }
+        )
+        ruleset = BUNDLED.model_copy(update={"rules": [*BUNDLED.rules, note]})
+        assert screen(complete, ruleset)["categories"]["5.1.c"]["rationale"] == (
+            "No rule gave red or amber for Social scoring on the declared facts. This does not "
+            "confirm that Article 5.1.c does not apply. Rules triggered: rule_c_note. "
+            "Confidence: high."
         )
 
     def test_a_preview(self, complete: dict[str, Any]) -> None:

@@ -363,7 +363,7 @@ class TestStatusBlock:
         result = litmus("screen", declare("a.yaml", {field: "  "}))
         assert result.exit_code == 4
         assert status_block(result)[2:4] == [
-            f"    {field}: not answered",
+            f"    {field}: blank",
             "  Fill these in, then screen again.",
         ]
 
@@ -530,6 +530,7 @@ class TestNoUnqualifiedClear:
             told = text.replace("so a CLEAR here tells you very little", "")
             assert "CLEAR (" in told, name
             assert not BARE_CLEAR.search(told), name
+            assert not re.search(r"\bClear for\b", told), name
             for word in ("passed", "approved", "compliant", "all clear", "no issues", "safe to"):
                 assert word not in told.lower(), (name, word)
             assert told.lower().count("a pass") == told.lower().count("not a pass"), name
