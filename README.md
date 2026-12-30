@@ -45,6 +45,16 @@ Built by [AI Exponent LLC](https://aiexponent.com). Apache 2.0. Runs entirely of
 
 ## Quick Start
 
+> **Using 1.2.1 or earlier to gate a deployment? Read this first.** An independent review found ways a screen can exit `0` when it should not. Release 1.3.0 will fix them. Until then:
+>
+> - **Screen a YAML declaration, not free text.** The quick screen (`--describe`) matches English keywords and misses systems described in other words.
+> - **Answer the questions before you rely on a result.** Fill in the `influence` questions for points (a) and (b) and the `scope` questions. The starter from `litmus init`, screened untouched, exits `0`.
+> - **Pass a custom ruleset with `--ruleset` on every run.** `litmus use-ruleset` does not change what `litmus screen` uses. Only `litmus --version` reads the saved selection.
+> - **Check the spelling of `--fail-on`.** An unknown value such as `redd`, or uppercase `RED`, raises no error, and the run exits `0` even on a RED verdict.
+> - **Exit code `0` is not an approval or a legal clearance.**
+>
+> Affected versions: every release from 1.0.0 to 1.2.1, each reproduced on the published package. The `influence` and `scope` questions exist only in 1.2.0 and 1.2.1.
+
 ```bash
 pip install litmus-screener   # the brand is "LitmusAI"; the PyPI distribution is "litmus-screener"
 ```
@@ -93,7 +103,7 @@ graph TB
     subgraph Core ["2. Deterministic Screening Engine"]
         AST["Safe AST Evaluator<br/><em>(Constrained expressions, zero eval, zero Python execution)</em>"]
         RULE["Article 5 Reference Ruleset<br/><em>(38 rules covering 5.1.a to 5.1.h, 5.1.ba and 5.1.bb)</em>"]
-        BYO["Bring-Your-Own Ruleset<br/><em>(Optional lawyer-signed JSON via litmus use-ruleset)</em>"]
+        BYO["Bring-Your-Own Ruleset<br/><em>(Optional lawyer-signed JSON via --ruleset)</em>"]
     end
 
     subgraph Integrity ["3. Verification & Scoring"]
@@ -127,7 +137,7 @@ graph TB
 - **Deterministic by Design**: Same input + same ruleset = identical output, guaranteed across platforms.
 - **Zero Network Calls (NFR-8)**: 100% offline execution. No telemetry, no telemetry pings, no crash reports. Your architecture and prompts never leave your local machine (enforced in CI via `pytest-socket`).
 - **Cryptographic Tamper-Evidence**: Generates a canonical RFC 8785 SHA-256 digest on every report. Verify report integrity anytime via `litmus verify <report>`.
-- **Bring-Your-Own-Ruleset (BYO)**: Legal counsel can author, sign, and distribute custom rulesets. Once activated (`litmus use-ruleset`), reports show `(SIGNED by: Counsel)` rather than `UNREVIEWED` in the provenance line.
+- **Bring-Your-Own-Ruleset (BYO)**: Legal counsel can author, sign, and distribute custom rulesets. Pass the file with `--ruleset` on each `litmus screen` run, and the report's provenance line shows `(SIGNED by: <signer>)` in place of `UNREVIEWED`. In 1.2.1, `litmus use-ruleset` does not change what `screen` uses: without `--ruleset`, `screen` runs the bundled ruleset.
 - **Multi-Format Export**: Native support for rich console output, machine-readable JSON, Markdown documentation, and SARIF 2.1.0.
 
 ---
@@ -417,7 +427,7 @@ LitmusAI implements deterministic UNIX exit codes for scripting and CI gates:
 | `litmus verify <report>` | Validate cryptographic SHA-256 integrity against the original inputs. |
 | `litmus portfolio <directory>` | Batch-screen an entire portfolio of `system.yaml` definitions. |
 | `litmus debug <report>` | Print step-by-step rule firing trace and variable evaluation states. |
-| `litmus use-ruleset <path>` | Install and activate a custom or lawyer-signed ruleset. |
+| `litmus use-ruleset <path>` | Save a custom or lawyer-signed ruleset as the selection that `litmus --version` reports. In 1.2.1, `litmus screen` ignores it; pass `--ruleset`. |
 | `litmus verify-ruleset <path>` | Validate structural integrity and digital signature of a ruleset file. |
 | `litmus ruleset-info` | Display metadata, version, and legal review provenance of the active ruleset. |
 | `litmus diff-ruleset <old> <new>` | Structural diff between two ruleset versions with breaking-change alerts. |
