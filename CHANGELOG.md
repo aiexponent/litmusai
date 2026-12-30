@@ -31,7 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `use-ruleset`, `verify-ruleset` and `ruleset-info` use the same wording.
   - Reports written by 1.0.0 to 1.2.1 still load. Markdown and SARIF exports of them carry the new label.
 - `verify`, `debug` and `export` check that the file is a report of version 1.0 to 1.3 whose parts agree. Anything else exits 2 and writes nothing. Reports without a `report_version` are no longer accepted; every released version wrote one.
-- `litmus debug`, the Markdown export and the portfolio table never show a bare `CLEAR` for a screen that is not complete. Reports from before 1.3 are marked "completeness not recorded".
+- **`litmus screen --describe` is labelled a preview.** The terminal says PREVIEW and lists the facts inferred from the text, and the report has `screening_status` "preview" and `inferred_facts`. What it infers has not changed: it matches English keywords and does not understand denials, and the help text now says so.
+- `litmus screen` prints the screening status above the results, with the questions that are still open. The verdict and the sentence that belongs to it follow the table.
+- `litmus screen`, `litmus debug`, the Markdown export and the portfolio table never show a bare `CLEAR` for a screen that is not complete. Reports from before 1.3 are marked "completeness not recorded".
 - The wording of two report fields changed: the rationale of a clear point says "on the declared facts", and the penalty names the lower limit for SMEs (Art. 99(6)).
 - `litmus verify` says that the check covers the declared input only.
 - Text taken from a file, such as a signer or system name, prints as written and on one line.

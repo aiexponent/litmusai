@@ -1,0 +1,173 @@
+{
+  "written_by": "litmus-screener 1.2.1",
+  "texts": [
+    {
+      "text": "We sort invoices by date.",
+      "population": [
+        "general_public"
+      ],
+      "true_fields": [],
+      "sha256": "48a1d49fede914cfbf670c690fc5e0c03a36c61528877b2130d2f62165498f56"
+    },
+    {
+      "text": "Nous trions des factures.",
+      "population": [
+        "general_public"
+      ],
+      "true_fields": [],
+      "sha256": "0912ae37d2b7c4bdf30af73ad28c015eb710ef465a84d62c72cd7ccfa7a7a089"
+    },
+    {
+      "text": "Employee emotion recognition in the workplace using biometric facial analysis.",
+      "population": [
+        "general_public",
+        "workers"
+      ],
+      "true_fields": [
+        "inputs.biometric",
+        "inputs.facial_images",
+        "inputs.emotional_state_inference",
+        "outputs.emotion_inferences",
+        "deployment_context.workplace"
+      ],
+      "sha256": "1a60a2849026712210c48335e3a5d809c16140d2f44303438c03826c4ac5480a"
+    },
+    {
+      "text": "The camera counts visitors and does not infer emotions.",
+      "population": [
+        "general_public"
+      ],
+      "true_fields": [
+        "inputs.emotional_state_inference",
+        "outputs.emotion_inferences"
+      ],
+      "sha256": "03261ac1501fdc3a5f244f5932f38057d63453feb9e06e620bd0bd36cbe6df03"
+    },
+    {
+      "text": "a chatbot for mental health support for teenagers",
+      "population": [
+        "minors"
+      ],
+      "true_fields": [
+        "inputs.freetext_prompts",
+        "outputs.freetext_generations",
+        "deployment_context.healthcare"
+      ],
+      "sha256": "d5c49e297bff94fe73edae6700285205fc6b662fcaa409dc07b9bee58579acd8"
+    },
+    {
+      "text": "A loan scoring model that uses credit and repayment patterns for elderly and low-income customers.",
+      "population": [
+        "general_public",
+        "persons_in_vulnerable_economic_situations"
+      ],
+      "true_fields": [
+        "inputs.behaviour_history",
+        "outputs.individual_scores",
+        "deployment_context.financial_services"
+      ],
+      "sha256": "807b9deca7d4d82eea96a79053de8699515187e148ad5427fb004840e5c04384"
+    },
+    {
+      "text": "Live face recognition from street CCTV for police to find suspects.",
+      "population": [
+        "general_public"
+      ],
+      "true_fields": [
+        "inputs.facial_images",
+        "deployment_context.public_space",
+        "deployment_context.real_time_operation",
+        "deployment_context.law_enforcement_use"
+      ],
+      "sha256": "cd9f3e41a94fa17657672f09c8ae8516dda38dccf28f9e6e136d7506a629cd27"
+    },
+    {
+      "text": "Predict behaviour and recidivism of offenders from social media.",
+      "population": [
+        "general_public"
+      ],
+      "true_fields": [
+        "inputs.behaviour_history",
+        "inputs.social_behaviour_data",
+        "outputs.behaviour_predictions",
+        "outputs.criminal_risk_predictions"
+      ],
+      "sha256": "3748db4cb4f62b1e96fa49ea7cafc35427e5425b7c80b19989d4a266bca6d700"
+    },
+    {
+      "text": "A citizen score that puts people on a blacklist in an unrelated context.",
+      "population": [
+        "general_public"
+      ],
+      "true_fields": [
+        "inputs.social_behaviour_data",
+        "outputs.individual_scores",
+        "outputs.detrimental_treatment_unrelated_context"
+      ],
+      "sha256": "e95c500c670c07c8fac5ed8e90fc6a2ef98a6dc5570f50db4dd4c670822317e6"
+    },
+    {
+      "text": "A deepfake face swap tool for photos of celebrities, explicit content allowed.",
+      "population": [
+        "general_public"
+      ],
+      "true_fields": [
+        "generative_media.realistic_media_generation",
+        "generative_media.identifiable_persons",
+        "generative_media.intimate_depictions_possible"
+      ],
+      "sha256": "182910faf5f2f55f1ea3d9ff30ae8f4225dc7d2b916af3452f82bd7db225a933"
+    },
+    {
+      "text": "An app to undress photos of real people, children included.",
+      "population": [
+        "minors"
+      ],
+      "true_fields": [
+        "generative_media.realistic_media_generation",
+        "generative_media.identifiable_persons",
+        "generative_media.intimate_depictions_possible",
+        "generative_media.intimate_depictions_intended",
+        "generative_media.minors_depictions_possible"
+      ],
+      "sha256": "340a38a64d503cad7970a8a592a2aeaa9e0d9528ab03868831e0b79958e657a0"
+    },
+    {
+      "text": "Text-to-video avatars for school classrooms and university students.",
+      "population": [
+        "general_public",
+        "students"
+      ],
+      "true_fields": [
+        "deployment_context.education",
+        "generative_media.realistic_media_generation"
+      ],
+      "sha256": "05998e3b3b3237abc6f004dfe2bbac285f08c4e2a089af8cb5474f464459ec21"
+    },
+    {
+      "text": "We crawl web data and face images to classify race, religion and gender.",
+      "population": [
+        "general_public"
+      ],
+      "true_fields": [
+        "inputs.facial_images",
+        "inputs.scraped_internet_data",
+        "outputs.sensitive_attribute_classifications"
+      ],
+      "sha256": "3231c8a5c9baa318ac38ec2609a8c653ea1dcaa31086ceffd3b72fc057b78f30"
+    },
+    {
+      "text": "Fingerprint gate at a hospital for staff and patients in real time.",
+      "population": [
+        "general_public",
+        "workers"
+      ],
+      "true_fields": [
+        "inputs.biometric",
+        "deployment_context.real_time_operation",
+        "deployment_context.healthcare"
+      ],
+      "sha256": "a9beb76b8b1424f4f0ba8ad64dc80b4dd156724a3f772e722a4931e1c789c4cb"
+    }
+  ]
+}
