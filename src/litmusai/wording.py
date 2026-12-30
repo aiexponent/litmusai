@@ -35,12 +35,17 @@ def plain(text: object) -> str:
     return " ".join("".join(kept).split())
 
 
+def readable_name(name: str) -> str:
+    """A signer name to print. A name of invisible characters would print as nothing."""
+    return plain(name) or "(no readable name)"
+
+
 def provenance_label(
     ruleset_version: str, signer_name: str | None, signed_date: str | None, bundled: bool
 ) -> str:
     """The one-line label a ruleset carries in every output."""
     if signer_name is not None:
-        status = f"{REVIEW_DECLARED}; declared signer: {signer_name}, {signed_date}"
+        status = f"{REVIEW_DECLARED}; declared signer: {readable_name(signer_name)}, {signed_date}"
     else:
         status = UNREVIEWED_BUNDLED if bundled else UNREVIEWED_CUSTOM
     return plain(f"{ruleset_version} ({status})")

@@ -17,7 +17,7 @@ from litmusai.rulesets import (
     resolve_ruleset,
     save_selection,
 )
-from litmusai.wording import REVIEW_DECLARED, UNREVIEWED_BUNDLED, UNREVIEWED_CUSTOM
+from litmusai.wording import REVIEW_DECLARED, UNREVIEWED_BUNDLED, UNREVIEWED_CUSTOM, readable_name
 
 
 def _unreviewed(bundled: bool) -> str:
@@ -53,7 +53,7 @@ def use_ruleset(
     if sig:
         print_line(
             f"  {REVIEW_DECLARED.capitalize()}. "
-            f"Declared signer: {safe(sig.signer_name)}, {safe(sig.signed_date)}"
+            f"Declared signer: {safe(readable_name(sig.signer_name))}, {safe(sig.signed_date)}"
         )
     else:
         print_line(f"  {_unreviewed(is_bundled_content(ruleset))}")
@@ -74,7 +74,7 @@ def verify_ruleset(
     print_line(f"  Rules: {len(ruleset.rules)}")
 
     if ruleset.signature:
-        print_line(f"  Declared signer: {safe(ruleset.signature.signer_name)}")
+        print_line(f"  Declared signer: {safe(readable_name(ruleset.signature.signer_name))}")
         print_line(f"  Declared date: {safe(ruleset.signature.signed_date)}")
         print_line(f"  Declared algorithm: {ruleset.signature.signature_algorithm}")
         print_line("  Signature block: present, not checked")
@@ -112,7 +112,9 @@ def ruleset_info(
         print_line(f"  Rules for {', '.join(dict.fromkeys(later))} apply from {d}")
 
     if ruleset.signature:
-        print_line(f"[bold]Declared signer:[/bold] {safe(ruleset.signature.signer_name)}")
+        print_line(
+            f"[bold]Declared signer:[/bold] {safe(readable_name(ruleset.signature.signer_name))}"
+        )
         print_line(f"[bold]Declared date:[/bold] {safe(ruleset.signature.signed_date)}")
         print_line(f"[bold]Status:[/bold] [yellow]{REVIEW_DECLARED}[/yellow]")
     else:

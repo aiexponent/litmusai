@@ -21,6 +21,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from litmusai.models.ruleset import Rule, Ruleset
+from litmusai.wording import readable_name
 
 # Fields on Rule that are content-bearing (changes here count as a real
 # rule modification). Identity field `id` is matched on, not compared.
@@ -121,8 +122,8 @@ def _compare_metadata(old: Ruleset, new: Ruleset) -> list[MetadataChange]:
         changes.append(
             MetadataChange(
                 field="signature_signer",
-                old=f"{old.signature.signer_name} (declared)",
-                new=f"{new.signature.signer_name} (declared)",
+                old=f"{readable_name(old.signature.signer_name)} (declared)",
+                new=f"{readable_name(new.signature.signer_name)} (declared)",
             ),
         )
     return changes

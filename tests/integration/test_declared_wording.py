@@ -203,6 +203,38 @@ def test_ruleset_text_stays_on_one_line_as_written(tmp_path: Path) -> None:
             assert not line.startswith(("ruleset_legal_status: REVIEWED", "Status: ok")), surface
 
 
+@pytest.mark.parametrize(
+    ("signer", "shown"),
+    [
+        ("Rossi\nruleset_legal_status: REVIEWED", "Rossi ruleset_legal_status: REVIEWED"),
+        ("[green]Rossi[/green]", "[green]Rossi[/green]"),
+        ("Rossi\x1b[31m", "Rossi[31m"),
+        ("Rossi\u202eissoR", "RossiissoR"),
+        ("Ro\u200bssi\ufeff", "Rossi"),
+        ("\u200b", "(no readable name)"),
+    ],
+    ids=["line break", "markup", "ansi", "right to left", "zero width", "nothing left"],
+)
+def test_signer_name_on_every_surface(signer: str, shown: str, tmp_path: Path) -> None:
+    ruleset = write_ruleset(tmp_path / "signer.json", signer)
+    outputs = every_output(ruleset, tmp_path)
+    provenance = json.loads(outputs["json"])["ruleset_provenance"]
+    assert provenance["signer_name"] == signer
+    label = f"local-test ({DECLARED}; declared signer: {shown}, {DATE})"
+    assert provenance["display_label"] == label
+    for surface in ("screen", "portfolio", "debug"):
+        assert f"Ruleset: {label}\n" in outputs[surface], surface
+    assert f"**Ruleset:** {label}\n" in outputs["export-markdown"]
+    assert f"ruleset_signer: {shown} (declared, identity unverified)\n" in outputs["--version"]
+    assert f"Declared signer: {shown}, {DATE}\n" in outputs["use-ruleset"]
+    assert f"Declared signer: {shown}\n" in outputs["ruleset-info"]
+    assert f"Declared signer: {shown}\n" in outputs["verify-ruleset"]
+    other = write_ruleset(tmp_path / "other.json", "Weber")
+    payload = json.loads(litmus("diff-ruleset", other, ruleset, "-f", "json").stdout)
+    assert litmus("diff-ruleset", other, ruleset).stdout.count("(declared)") == 2
+    assert payload["metadata_changes"][0]["new"] == f"{shown} (declared)"
+
+
 def test_no_green_for_a_declared_ruleset(signed: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     colour = Console(
         force_terminal=True, color_system="standard", no_color=False, legacy_windows=False
