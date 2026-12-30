@@ -6,15 +6,15 @@ import json
 from pathlib import Path
 
 import typer
-import yaml
-from pydantic import ValidationError
 from rich.console import Console
 from rich.table import Table
 
 from litmusai.categories import DEFAULT_RULESET_PATH
 from litmusai.cli.main import app
+from litmusai.declarations import load_declaration
 from litmusai.engine.screener import Screener
-from litmusai.models.ruleset import Ruleset
+from litmusai.errors import ExitCode, InputError
+from litmusai.files import write_text
 from litmusai.models.system import (
     DeploymentContext,
     GenerativeMedia,
@@ -24,21 +24,15 @@ from litmusai.models.system import (
     SystemInputs,
     SystemOutputs,
 )
+from litmusai.rulesets import load_ruleset
 
 console = Console()
-
-_DEFAULT_RULESET = DEFAULT_RULESET_PATH
 
 _VERDICT_STYLE = {
     "clear": "[green]CLEAR[/green]",
     "amber": "[yellow]AMBER[/yellow]",
     "red": "[bold red]RED[/bold red]",
 }
-
-
-def _load_ruleset(path: Path | None = None) -> Ruleset:
-    p = path or _DEFAULT_RULESET
-    return Ruleset.model_validate(json.loads(p.read_text()))
 
 
 def _quickscreen_to_system(describe: str) -> SystemDescription:
@@ -279,51 +273,43 @@ def _print_summary(report_data: dict) -> None:  # type: ignore[type-arg]
 
 @app.command()
 def screen(
-    path: Path = typer.Argument(None, help="Path to system.yaml."),
-    describe: str = typer.Option(
+    path: Path | None = typer.Argument(None, help="Path to system.yaml."),
+    describe: str | None = typer.Option(
         None,
         "--describe",
         "-d",
         help="Quick screen from free text (no YAML needed).",
     ),
-    output: Path = typer.Option(None, "--output", "-o", help="Write JSON report to file."),
+    output: Path | None = typer.Option(None, "--output", "-o", help="Write JSON report to file."),
     fail_on: str = typer.Option(
         "red",
         "--fail-on",
         help="Exit non-zero on this verdict or worse. Options: red, amber, none.",
     ),
-    ruleset_path: Path = typer.Option(None, "--ruleset", help="Path to custom ruleset JSON."),
+    ruleset_path: Path | None = typer.Option(
+        None, "--ruleset", help="Path to custom ruleset JSON."
+    ),
     quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress table output."),
 ) -> None:
     """Screen an AI system against Article 5 of the EU AI Act."""
-    if path is None and describe is None:  # type: ignore[unreachable]
-        typer.echo("Provide a system.yaml path or use --describe for quick screen.", err=True)  # type: ignore[unreachable]
-        raise typer.Exit(code=2)
-
-    ruleset = _load_ruleset(ruleset_path)
-    screener = Screener(ruleset)
+    screener = Screener(load_ruleset(ruleset_path or DEFAULT_RULESET_PATH))
 
     if describe:
         system = _quickscreen_to_system(describe)
+    elif path is not None:
+        system = load_declaration(path)
     else:
-        assert path is not None
-        try:
-            raw = yaml.safe_load(path.read_text())
-        except Exception as exc:
-            typer.echo(f"Error reading {path}: {exc}", err=True)
-            raise typer.Exit(code=2) from exc
-
-        try:
-            system = SystemDescription.model_validate(raw)
-        except ValidationError as exc:
-            typer.echo(f"Schema validation error:\n{exc}", err=True)
-            raise typer.Exit(code=2) from exc
+        raise InputError(
+            "in options",
+            "there is nothing to screen",
+            'pass a system.yaml path, or --describe "<text>" with some text.',
+        )
 
     report = screener.screen(system)
     report_data = json.loads(report.model_dump_json())
 
     if output:
-        output.write_text(json.dumps(report_data, indent=2) + "\n")
+        write_text(output, json.dumps(report_data, indent=2) + "\n")
         if not quiet:
             typer.echo(f"Report written to {output}")
 
@@ -332,6 +318,6 @@ def screen(
 
     verdict = report.summary.overall_verdict
     if fail_on == "red" and verdict == "red":
-        raise typer.Exit(code=1)
+        raise typer.Exit(code=ExitCode.THRESHOLD_MET)
     if fail_on == "amber" and verdict in ("red", "amber"):
-        raise typer.Exit(code=1)
+        raise typer.Exit(code=ExitCode.THRESHOLD_MET)

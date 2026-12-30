@@ -2,13 +2,58 @@
 
 from __future__ import annotations
 
+import sys
+import traceback
+from typing import Any
+
 import typer
+from typer.core import TyperGroup
 
 from litmusai import __version__
 from litmusai.categories import ARTICLE_5_CATEGORIES
+from litmusai.errors import ExitCode, LitmusError
+from litmusai.wording import plain
+
+_ISSUES_URL = "https://github.com/aiexponent/litmusai/issues"
+
+
+class LitmusGroup(TyperGroup):
+    """The one place where an error becomes a message and an exit code.
+
+    `main` rather than `invoke`: eager options such as --version run while the
+    arguments are parsed, before `invoke`.
+    """
+
+    show_traceback = False
+
+    def main(self, *args: Any, **kwargs: Any) -> Any:
+        self.show_traceback = False
+        try:
+            return super().main(*args, **kwargs)
+        except LitmusError as exc:
+            self._fail(exc.lines(), exc.exit_code)
+        except Exception as exc:
+            # Python would exit 1 here, and 1 means "threshold met".
+            message = plain(exc).rstrip(" .") or "no message"
+            self._fail(
+                [
+                    f"Error: unexpected {type(exc).__name__}: {message}. "
+                    f"Fix: run litmus --debug <command> and report it at {_ISSUES_URL}"
+                ],
+                ExitCode.ERROR,
+            )
+
+    def _fail(self, lines: list[str], code: ExitCode) -> None:
+        if self.show_traceback:
+            typer.echo(traceback.format_exc(), err=True)
+        for line in lines:
+            typer.echo(line, err=True)
+        sys.exit(code)
+
 
 app = typer.Typer(
     name="litmus",
+    cls=LitmusGroup,
     help=(
         "LitmusAI: Article 5 prohibited AI practice screener. "
         f"Screens the {len(ARTICLE_5_CATEGORIES)} categories of Article 5(1), "
@@ -32,7 +77,8 @@ def _version_callback(value: bool) -> None:
         from pathlib import Path
 
         from litmusai.categories import DEFAULT_RULESET_PATH
-        from litmusai.models.ruleset import Ruleset
+        from litmusai.errors import RulesetError
+        from litmusai.rulesets import load_ruleset
 
         # Active ruleset path: user-configured (litmus use-ruleset) or default
         active_config = Path.home() / ".config" / "litmusai" / "active-ruleset.json"
@@ -49,8 +95,8 @@ def _version_callback(value: bool) -> None:
                 ruleset_path = bundled_default
 
         try:
-            ruleset = Ruleset.model_validate(json.loads(ruleset_path.read_text()))
-        except (json.JSONDecodeError, OSError, ValueError):
+            ruleset = load_ruleset(ruleset_path)
+        except RulesetError:
             # Never let a broken ruleset block --version output.
             typer.echo(
                 f"litmusai {__version__}\n"
@@ -74,8 +120,20 @@ def _version_callback(value: bool) -> None:
         raise typer.Exit()
 
 
+def _debug_callback(ctx: typer.Context, value: bool) -> None:
+    if isinstance(ctx.command, LitmusGroup):
+        ctx.command.show_traceback = value
+
+
 @app.callback()
 def main(
+    debug: bool = typer.Option(
+        False,
+        "--debug",
+        help="Print the Python traceback with an error. Goes before the command.",
+        callback=_debug_callback,
+        is_eager=True,
+    ),
     version: bool = typer.Option(
         False,
         "--version",

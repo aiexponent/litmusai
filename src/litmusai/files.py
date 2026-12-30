@@ -1,0 +1,76 @@
+"""Every file the CLI reads or writes goes through here, so failures read the same."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from litmusai.errors import InputError
+
+
+def _reason(exc: OSError) -> str:
+    if isinstance(exc, FileNotFoundError):
+        return "file not found"
+    return (exc.strerror or str(exc)).lower()
+
+
+def read_text(path: Path) -> str:
+    """The file as UTF-8 text, with or without a byte order mark."""
+    context = f"reading {path}"
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except OSError as exc:
+        raise InputError(
+            context, _reason(exc), "check the path and that you may read the file."
+        ) from exc
+    except UnicodeDecodeError as exc:
+        raise InputError(
+            context,
+            f"the file is not UTF-8 text (byte {exc.start})",
+            "save the file as UTF-8.",
+        ) from exc
+    except ValueError as exc:
+        raise InputError(context, str(exc), "check the path.") from exc
+
+
+def read_json(path: Path) -> dict[str, Any]:
+    """The JSON object in a file."""
+    context = f"reading {path}"
+    text = read_text(path)
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise InputError(
+            context,
+            f"not valid JSON: {exc.msg} at line {exc.lineno}, column {exc.colno}",
+            "correct the file, or pass a JSON file.",
+        ) from exc
+    except (ValueError, RecursionError) as exc:
+        raise InputError(
+            context, f"not usable JSON: {exc}", "correct the file, or pass a JSON file."
+        ) from exc
+    if not isinstance(data, dict):
+        raise InputError(
+            context, "the file does not hold a JSON object", "check that this is the right file."
+        )
+    return data
+
+
+def write_text(path: Path, text: str) -> None:
+    """Write UTF-8 with Unix line endings. Never creates a folder."""
+    context = f"writing {path}"
+    try:
+        path.write_bytes(text.encode("utf-8"))
+    except FileNotFoundError as exc:
+        raise InputError(
+            context,
+            f"the folder {path.parent} does not exist",
+            "create the folder, or choose another path.",
+        ) from exc
+    except OSError as exc:
+        raise InputError(
+            context, _reason(exc), "choose a file path you are allowed to write."
+        ) from exc
+    except ValueError as exc:
+        raise InputError(context, str(exc), "remove the characters named above.") from exc

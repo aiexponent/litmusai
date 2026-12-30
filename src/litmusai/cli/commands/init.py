@@ -7,6 +7,8 @@ from pathlib import Path
 import typer
 
 from litmusai.cli.main import app
+from litmusai.errors import InputError
+from litmusai.files import write_text
 
 _TEMPLATE = """\
 # LitmusAI System Description
@@ -169,8 +171,9 @@ def init(
 ) -> None:
     """Create a starter system.yaml template."""
     if output.exists() and not force:
-        typer.echo(f"File already exists: {output}. Use --force to overwrite.", err=True)
-        raise typer.Exit(code=2)
+        raise InputError(
+            f"writing {output}", "the file already exists", "pass --force to overwrite it."
+        )
 
-    output.write_text(_TEMPLATE)
+    write_text(output, _TEMPLATE)
     typer.echo(f"Created {output}. Edit it, then run: litmus screen {output}")

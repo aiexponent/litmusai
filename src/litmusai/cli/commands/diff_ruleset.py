@@ -12,9 +12,7 @@ Exit codes:
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from typing import Literal
 
 import typer
 from rich.console import Console
@@ -23,22 +21,10 @@ from rich.table import Table
 
 from litmusai.cli.main import app
 from litmusai.engine.diff import RulesetDiff, diff_rulesets
-from litmusai.models.ruleset import Ruleset
+from litmusai.errors import RULESETS_DIFFER, ExitCode, InputError
+from litmusai.rulesets import load_ruleset
 
 console = Console()
-
-
-def _load_ruleset(path: Path, label: str) -> Ruleset:
-    """Load + validate a ruleset JSON file. Exits 2 on any failure."""
-    if not path.exists():
-        typer.echo(f"{label} file not found: {path}", err=True)
-        raise typer.Exit(code=2)
-    try:
-        data = json.loads(path.read_text())
-        return Ruleset.model_validate(data)
-    except Exception as exc:
-        typer.echo(f"Invalid {label} ruleset at {path}: {exc}", err=True)
-        raise typer.Exit(code=2) from exc
 
 
 def _truncate(value: object, limit: int = 60) -> str:
@@ -153,22 +139,14 @@ def diff_ruleset_cmd(
     ),
 ) -> None:
     """Compare two ruleset JSON files and report structural changes (FR-26)."""
-    fmt: Literal["human", "json"]
     if output_format not in ("human", "json"):
-        typer.echo(
-            f"Invalid --format: {output_format!r}. Must be 'human' or 'json'.",
-            err=True,
-        )
-        raise typer.Exit(code=2)
-    fmt = output_format  # type: ignore[assignment]
+        raise InputError("in options", f"unknown --format {output_format!r}", "pass human or json.")
 
-    old_ruleset = _load_ruleset(old, "old")
-    new_ruleset = _load_ruleset(new, "new")
-    diff = diff_rulesets(old_ruleset, new_ruleset)
+    diff = diff_rulesets(load_ruleset(old), load_ruleset(new))
 
-    if fmt == "json":
+    if output_format == "json":
         typer.echo(diff.model_dump_json(indent=2))
     else:
         _render_human(diff)
 
-    raise typer.Exit(code=1 if diff.has_changes else 0)
+    raise typer.Exit(code=RULESETS_DIFFER if diff.has_changes else ExitCode.OK)

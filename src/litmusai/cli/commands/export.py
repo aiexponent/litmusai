@@ -8,6 +8,8 @@ from pathlib import Path
 import typer
 
 from litmusai.cli.main import app
+from litmusai.errors import InputError
+from litmusai.files import read_json, write_text
 
 
 @app.command(name="export")
@@ -22,34 +24,31 @@ def export_cmd(
     ),
 ) -> None:
     """Export a screening report to JSON, Markdown, or SARIF."""
-    try:
-        report_data = json.loads(report_path.read_text())
-    except Exception as exc:
-        typer.echo(f"Error reading report: {exc}", err=True)
-        raise typer.Exit(code=2) from exc
-
     fmt_clean = fmt.strip().lower()
+    if fmt_clean == "pdf":
+        raise InputError(
+            "in options",
+            "PDF export is not supported. Supported formats: json, markdown, sarif",
+            "pass one of them with --format.",
+        )
+    if fmt_clean not in ("json", "markdown", "sarif"):
+        raise InputError(
+            "in options",
+            f"Unknown format: '{fmt}'. Supported formats: json, markdown, sarif",
+            "pass one of them with --format.",
+        )
+
+    report_data = read_json(report_path)
     if fmt_clean == "json":
-        output.write_text(json.dumps(report_data, indent=2) + "\n")
+        text = json.dumps(report_data, indent=2) + "\n"
     elif fmt_clean == "markdown":
         from litmusai.export.markdown_exporter import to_markdown
 
-        output.write_text(to_markdown(report_data))
-    elif fmt_clean == "sarif":
+        text = to_markdown(report_data)
+    else:
         from litmusai.export.sarif_exporter import to_sarif
 
-        output.write_text(json.dumps(to_sarif(report_data), indent=2) + "\n")
-    elif fmt_clean == "pdf":
-        typer.echo(
-            "PDF export is not supported. Supported formats: json, markdown, sarif.",
-            err=True,
-        )
-        raise typer.Exit(code=2)
-    else:
-        typer.echo(
-            f"Unknown format: '{fmt}'. Supported formats: json, markdown, sarif.",
-            err=True,
-        )
-        raise typer.Exit(code=2)
+        text = json.dumps(to_sarif(report_data), indent=2) + "\n"
 
+    write_text(output, text)
     typer.echo(f"Exported to {output} ({fmt_clean})")

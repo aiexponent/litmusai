@@ -11,7 +11,9 @@ from rich.console import Console
 from litmusai.categories import DEFAULT_RULESET_PATH
 from litmusai.cli.main import app
 from litmusai.engine.screener import UNREVIEWED_LABEL
-from litmusai.models.ruleset import Ruleset
+from litmusai.errors import InputError
+from litmusai.files import write_text
+from litmusai.rulesets import load_ruleset
 
 console = Console()
 
@@ -24,19 +26,17 @@ def use_ruleset(
     path: Path = typer.Argument(..., help="Path to a custom ruleset JSON file."),
 ) -> None:
     """Set a custom ruleset as the active ruleset for subsequent screenings."""
-    if not path.exists():
-        typer.echo(f"File not found: {path}", err=True)
-        raise typer.Exit(code=2)
+    ruleset = load_ruleset(path)
 
     try:
-        data = json.loads(path.read_text())
-        ruleset = Ruleset.model_validate(data)
-    except Exception as exc:
-        typer.echo(f"Invalid ruleset: {exc}", err=True)
-        raise typer.Exit(code=2) from exc
-
-    _CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    _ACTIVE_RULESET_FILE.write_text(json.dumps({"path": str(path.resolve())}))
+        _CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise InputError(
+            f"writing {_ACTIVE_RULESET_FILE}",
+            f"the folder cannot be created ({exc.strerror})",
+            "check that you may write to your home folder.",
+        ) from exc
+    write_text(_ACTIVE_RULESET_FILE, json.dumps({"path": str(path.resolve())}))
 
     sig = ruleset.signature
     if sig:
@@ -55,16 +55,7 @@ def verify_ruleset(
     path: Path = typer.Argument(..., help="Path to a ruleset JSON file to verify."),
 ) -> None:
     """Verify a ruleset's structure and optional signature."""
-    if not path.exists():
-        typer.echo(f"File not found: {path}", err=True)
-        raise typer.Exit(code=2)
-
-    try:
-        data = json.loads(path.read_text())
-        ruleset = Ruleset.model_validate(data)
-    except Exception as exc:
-        typer.echo(f"Invalid ruleset schema: {exc}", err=True)
-        raise typer.Exit(code=2) from exc
+    ruleset = load_ruleset(path)
 
     console.print(f"[green]Schema valid:[/green] {ruleset.ruleset_version}")
     console.print(f"  Regulation: {ruleset.regulation}")
@@ -84,27 +75,13 @@ def verify_ruleset(
     else:
         console.print("  Signature: [dim]UNSIGNED[/dim]")
 
-    raise typer.Exit(code=0)
-
 
 @app.command(name="ruleset-info")
 def ruleset_info(
-    path: Path = typer.Argument(None, help="Path to a specific ruleset (or show active)."),
+    path: Path | None = typer.Argument(None, help="Path to a specific ruleset (or show active)."),
 ) -> None:
     """Show provenance of the active or specified ruleset."""
-    if path is None:  # pragma: no branch (Typer makes this unreachable to mypy)
-        path = DEFAULT_RULESET_PATH  # type: ignore[unreachable]
-
-    if not path.exists():
-        typer.echo(f"Ruleset not found: {path}", err=True)
-        raise typer.Exit(code=2)
-
-    try:
-        data = json.loads(path.read_text())
-        ruleset = Ruleset.model_validate(data)
-    except Exception as exc:
-        typer.echo(f"Error loading ruleset: {exc}", err=True)
-        raise typer.Exit(code=2) from exc
+    ruleset = load_ruleset(path or DEFAULT_RULESET_PATH)
 
     console.print(f"[bold]Ruleset version:[/bold] {ruleset.ruleset_version}")
     console.print(f"[bold]Regulation:[/bold] {ruleset.regulation}")

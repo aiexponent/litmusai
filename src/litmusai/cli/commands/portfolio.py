@@ -6,37 +6,42 @@ import json
 from pathlib import Path
 
 import typer
-import yaml
-from pydantic import ValidationError
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from litmusai.categories import DEFAULT_RULESET_PATH
 from litmusai.cli.main import app
+from litmusai.declarations import load_declaration
 from litmusai.engine.screener import Screener
-from litmusai.models.ruleset import Ruleset
-from litmusai.models.system import SystemDescription
+from litmusai.errors import InputError, LitmusError
+from litmusai.files import write_text
+from litmusai.rulesets import load_ruleset
+from litmusai.wording import plain
 
 console = Console()
-
-_DEFAULT_RULESET = DEFAULT_RULESET_PATH
 
 
 @app.command()
 def portfolio(
     directory: Path = typer.Argument(..., help="Directory containing system.yaml files."),
-    output: Path = typer.Option(None, "--output", "-o", help="Write portfolio JSON report."),
-    ruleset_path: Path = typer.Option(None, "--ruleset", help="Path to custom ruleset JSON."),
+    output: Path | None = typer.Option(None, "--output", "-o", help="Write portfolio JSON report."),
+    ruleset_path: Path | None = typer.Option(
+        None, "--ruleset", help="Path to custom ruleset JSON."
+    ),
 ) -> None:
     """Screen all system.yaml files in a directory."""
-    rs_path = ruleset_path or _DEFAULT_RULESET
-    ruleset = Ruleset.model_validate(json.loads(rs_path.read_text()))
-    screener = Screener(ruleset)
+    screener = Screener(load_ruleset(ruleset_path or DEFAULT_RULESET_PATH))
 
+    if not directory.is_dir():
+        raise InputError(f"reading {directory}", "folder not found", "pass a folder.")
     yaml_files = sorted(directory.glob("*.yaml")) + sorted(directory.glob("*.yml"))
     if not yaml_files:
-        typer.echo(f"No .yaml/.yml files found in {directory}", err=True)
-        raise typer.Exit(code=2)
+        raise InputError(
+            f"reading {directory}",
+            "no .yaml or .yml files found",
+            "pass the folder that holds the declarations.",
+        )
 
     results = []
     table = Table(title="Portfolio Screening", show_lines=True)
@@ -48,8 +53,7 @@ def portfolio(
 
     for yf in yaml_files:
         try:
-            raw = yaml.safe_load(yf.read_text())
-            system = SystemDescription.model_validate(raw)
+            system = load_declaration(yf)
             report = screener.screen(system)
             verdict = report.summary.overall_verdict
             style = {"red": "bold red", "amber": "yellow", "clear": "green"}.get(verdict, "")
@@ -61,11 +65,11 @@ def portfolio(
                 str(report.summary.amber_count),
             )
             results.append(json.loads(report.model_dump_json()))
-        except (ValidationError, Exception) as exc:
-            table.add_row(yf.name, "ERROR", f"[red]{exc!s:.40}[/red]", "-", "-")
+        except LitmusError as exc:
+            table.add_row(yf.name, "ERROR", f"[red]{escape(plain(exc.problem))}[/red]", "-", "-")
 
     console.print(table)
 
     if output:
-        output.write_text(json.dumps(results, indent=2) + "\n")
+        write_text(output, json.dumps(results, indent=2) + "\n")
         typer.echo(f"Portfolio report written to {output}")

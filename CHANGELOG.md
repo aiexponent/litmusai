@@ -5,6 +5,18 @@ All notable changes to LitmusAI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `litmus --debug <command>` prints the Python traceback with an error. The exit code does not change.
+
+### Changed
+
+- **Every failure is one line that says what is wrong and how to fix it, with exit code 2.** A missing output folder or an invalid ruleset used to print a Python traceback and exit 1, the code for "threshold met". An unexpected internal error also exits 2.
+- Files are read and written as UTF-8 on every platform. On Windows, earlier versions used the system code page.
+- The lowest supported typer version is 0.12.4 (was 0.12).
+
 ## [1.2.1] - 2026-11-03
 
 > Wording only. Rules, ruleset `ruleset-2024-1689-v1.2`, verdicts and report schema are those of 1.2.0.
