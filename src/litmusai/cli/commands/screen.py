@@ -6,11 +6,10 @@ import json
 from pathlib import Path
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
-from litmusai.categories import DEFAULT_RULESET_PATH
 from litmusai.cli.main import app
+from litmusai.cli.render import console, print_ruleset, print_ruleset_quiet
 from litmusai.declarations import load_declaration
 from litmusai.engine.screener import Screener
 from litmusai.errors import ExitCode, InputError
@@ -24,9 +23,7 @@ from litmusai.models.system import (
     SystemInputs,
     SystemOutputs,
 )
-from litmusai.rulesets import load_ruleset
-
-console = Console()
+from litmusai.rulesets import ResolvedRuleset, resolve_ruleset
 
 _VERDICT_STYLE = {
     "clear": "[green]CLEAR[/green]",
@@ -231,12 +228,12 @@ def _quickscreen_to_system(describe: str) -> SystemDescription:
     )
 
 
-def _print_summary(report_data: dict) -> None:  # type: ignore[type-arg]
+def _print_summary(report_data: dict, resolved: ResolvedRuleset) -> None:  # type: ignore[type-arg]
     summary = report_data["summary"]
     prov = report_data["ruleset_provenance"]
 
     console.print()
-    console.print(f"[bold]Ruleset:[/bold] {prov['display_label']}")
+    print_ruleset(resolved, prov["display_label"])
     console.print(f"[bold]Input hash:[/bold] {report_data['input_hash_sha256'][:16]}...")
     console.print()
 
@@ -292,7 +289,8 @@ def screen(
     quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress table output."),
 ) -> None:
     """Screen an AI system against Article 5 of the EU AI Act."""
-    screener = Screener(load_ruleset(ruleset_path or DEFAULT_RULESET_PATH))
+    resolved = resolve_ruleset(ruleset_path)
+    screener = Screener(resolved.ruleset)
 
     if describe:
         system = _quickscreen_to_system(describe)
@@ -313,8 +311,10 @@ def screen(
         if not quiet:
             typer.echo(f"Report written to {output}")
 
-    if not quiet:
-        _print_summary(report_data)
+    if quiet:
+        print_ruleset_quiet(resolved)
+    else:
+        _print_summary(report_data, resolved)
 
     verdict = report.summary.overall_verdict
     if fail_on == "red" and verdict == "red":

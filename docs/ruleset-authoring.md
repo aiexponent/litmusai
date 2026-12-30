@@ -144,7 +144,12 @@ litmus screen system.yaml --ruleset your-ruleset.json
 
 # Check what's active
 litmus ruleset-info
+
+# Go back to the bundled ruleset
+litmus use-ruleset --reset
 ```
+
+Every command picks the ruleset in the same order: the `--ruleset` path, then the one saved with `litmus use-ruleset`, then the bundled one. `screen` and `portfolio` print which one they used. If the saved file is missing or no longer valid, they stop with exit code 2.
 
 ## Provenance in Reports
 

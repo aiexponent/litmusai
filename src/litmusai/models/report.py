@@ -12,6 +12,7 @@ from litmusai.models.system import SystemDescription
 
 Verdict = Literal["clear", "amber", "red"]
 Confidence = Literal["high", "medium", "low"]
+RulesetSource = Literal["explicit", "saved", "bundled"]
 SignatureStatus = Literal["unsigned", "verified", "invalid"]
 
 

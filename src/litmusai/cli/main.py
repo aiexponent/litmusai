@@ -12,6 +12,7 @@ from typer.core import TyperGroup
 from litmusai import __version__
 from litmusai.categories import ARTICLE_5_CATEGORIES
 from litmusai.errors import ExitCode, LitmusError
+from litmusai.rulesets import resolve_ruleset
 from litmusai.wording import plain
 
 _ISSUES_URL = "https://github.com/aiexponent/litmusai/issues"
@@ -66,58 +67,24 @@ app = typer.Typer(
 
 
 def _version_callback(value: bool) -> None:
-    """Multi-line version output: package version + ruleset legal status (FR-10).
+    """Package version, then the ruleset in use and its legal-review status (FR-10).
 
-    The `ruleset_legal_status` line is required by the G6 ruling: package
-    SemVer reflects API stability; legal-review status rides on a content
-    identifier on every distribution surface, including this output.
+    The `ruleset_legal_status` line is required: the package version reflects
+    API stability, and legal-review status rides on the ruleset.
     """
-    if value:
-        import json
-        from pathlib import Path
-
-        from litmusai.categories import DEFAULT_RULESET_PATH
-        from litmusai.errors import RulesetError
-        from litmusai.rulesets import load_ruleset
-
-        # Active ruleset path: user-configured (litmus use-ruleset) or default
-        active_config = Path.home() / ".config" / "litmusai" / "active-ruleset.json"
-        bundled_default = DEFAULT_RULESET_PATH
-        ruleset_path = bundled_default
-        if active_config.exists():
-            try:
-                cfg = json.loads(active_config.read_text())
-                candidate = Path(cfg.get("path", ""))
-                if candidate.exists():
-                    ruleset_path = candidate
-            except (json.JSONDecodeError, OSError):
-                # Malformed or unreadable user config: fall through to bundled default.
-                ruleset_path = bundled_default
-
-        try:
-            ruleset = load_ruleset(ruleset_path)
-        except RulesetError:
-            # Never let a broken ruleset block --version output.
-            typer.echo(
-                f"litmusai {__version__}\n"
-                f"ruleset_version: (unable to load active ruleset)\n"
-                f"ruleset_legal_status: UNKNOWN",
-            )
-            raise typer.Exit() from None
-
-        legal_status = "REVIEWED" if ruleset.signature is not None else "UNREVIEWED"
-        signer_line = (
-            f"\nruleset_signer: {ruleset.signature.signer_name}"
-            if ruleset.signature is not None
-            else ""
-        )
-        typer.echo(
-            f"litmusai {__version__}\n"
-            f"ruleset_version: {ruleset.ruleset_version}\n"
-            f"ruleset_legal_status: {legal_status}"
-            f"{signer_line}",
-        )
-        raise typer.Exit()
+    if not value:
+        return
+    typer.echo(f"litmusai {__version__}")
+    resolved = resolve_ruleset()
+    ruleset = resolved.ruleset
+    typer.echo(f"ruleset_version: {plain(ruleset.ruleset_version)}")
+    if ruleset.signature is None:
+        typer.echo("ruleset_legal_status: UNREVIEWED")
+    else:
+        typer.echo("ruleset_legal_status: REVIEWED")
+        typer.echo(f"ruleset_signer: {plain(ruleset.signature.signer_name)}")
+    typer.echo(f"ruleset_source: {plain(resolved.describe())}")
+    raise typer.Exit()
 
 
 def _debug_callback(ctx: typer.Context, value: bool) -> None:

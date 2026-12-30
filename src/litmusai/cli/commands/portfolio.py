@@ -6,20 +6,15 @@ import json
 from pathlib import Path
 
 import typer
-from rich.console import Console
-from rich.markup import escape
 from rich.table import Table
 
-from litmusai.categories import DEFAULT_RULESET_PATH
 from litmusai.cli.main import app
+from litmusai.cli.render import console, print_ruleset, safe
 from litmusai.declarations import load_declaration
 from litmusai.engine.screener import Screener
 from litmusai.errors import InputError, LitmusError
 from litmusai.files import write_text
-from litmusai.rulesets import load_ruleset
-from litmusai.wording import plain
-
-console = Console()
+from litmusai.rulesets import resolve_ruleset
 
 
 @app.command()
@@ -31,7 +26,8 @@ def portfolio(
     ),
 ) -> None:
     """Screen all system.yaml files in a directory."""
-    screener = Screener(load_ruleset(ruleset_path or DEFAULT_RULESET_PATH))
+    resolved = resolve_ruleset(ruleset_path)
+    screener = Screener(resolved.ruleset)
 
     if not directory.is_dir():
         raise InputError(f"reading {directory}", "folder not found", "pass a folder.")
@@ -42,6 +38,8 @@ def portfolio(
             "no .yaml or .yml files found",
             "pass the folder that holds the declarations.",
         )
+
+    print_ruleset(resolved, resolved.ruleset.ruleset_version)
 
     results = []
     table = Table(title="Portfolio Screening", show_lines=True)
@@ -58,15 +56,15 @@ def portfolio(
             verdict = report.summary.overall_verdict
             style = {"red": "bold red", "amber": "yellow", "clear": "green"}.get(verdict, "")
             table.add_row(
-                yf.name,
-                system.name,
+                safe(yf.name),
+                safe(system.name),
                 f"[{style}]{verdict.upper()}[/{style}]",
                 str(report.summary.red_count),
                 str(report.summary.amber_count),
             )
             results.append(json.loads(report.model_dump_json()))
         except LitmusError as exc:
-            table.add_row(yf.name, "ERROR", f"[red]{escape(plain(exc.problem))}[/red]", "-", "-")
+            table.add_row(safe(yf.name), "ERROR", f"[red]{safe(exc.problem)}[/red]", "-", "-")
 
     console.print(table)
 

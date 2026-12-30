@@ -2,41 +2,39 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import typer
-from rich.console import Console
 
 from litmusai.categories import DEFAULT_RULESET_PATH
 from litmusai.cli.main import app
+from litmusai.cli.render import console, print_line, safe
 from litmusai.engine.screener import UNREVIEWED_LABEL
 from litmusai.errors import InputError
-from litmusai.files import write_text
-from litmusai.rulesets import load_ruleset
-
-console = Console()
-
-_CONFIG_DIR = Path.home() / ".config" / "litmusai"
-_ACTIVE_RULESET_FILE = _CONFIG_DIR / "active-ruleset.json"
+from litmusai.rulesets import load_ruleset, reset_selection, resolve_ruleset, save_selection
 
 
 @app.command(name="use-ruleset")
 def use_ruleset(
-    path: Path = typer.Argument(..., help="Path to a custom ruleset JSON file."),
+    path: Path | None = typer.Argument(None, help="Path to a custom ruleset JSON file."),
+    reset: bool = typer.Option(
+        False, "--reset", help="Remove the saved ruleset and use the bundled one again."
+    ),
 ) -> None:
-    """Set a custom ruleset as the active ruleset for subsequent screenings."""
-    ruleset = load_ruleset(path)
+    """Save a custom ruleset as the one every command uses, or remove it with --reset."""
+    if path is not None and reset:
+        raise InputError("in options", "a path and --reset were both given", "pass one of them.")
+    if path is None:
+        if not reset:
+            raise InputError("in options", "no ruleset was given", "pass a path, or --reset.")
+        removed = reset_selection()
+        version = load_ruleset(DEFAULT_RULESET_PATH).ruleset_version
+        done = "Saved ruleset removed." if removed else "No ruleset was saved."
+        typer.echo(f"{done} The bundled ruleset is active: {version}.")
+        return
 
-    try:
-        _CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    except OSError as exc:
-        raise InputError(
-            f"writing {_ACTIVE_RULESET_FILE}",
-            f"the folder cannot be created ({exc.strerror})",
-            "check that you may write to your home folder.",
-        ) from exc
-    write_text(_ACTIVE_RULESET_FILE, json.dumps({"path": str(path.resolve())}))
+    ruleset = load_ruleset(path)
+    config = save_selection(path)
 
     sig = ruleset.signature
     if sig:
@@ -47,7 +45,7 @@ def use_ruleset(
         console.print("  [dim]UNREVIEWED: no signature[/dim]")
 
     console.print(f"  Rules: {len(ruleset.rules)}")
-    console.print(f"  Config saved to: {_ACTIVE_RULESET_FILE}")
+    console.print(f"  Config saved to: {config}")
 
 
 @app.command(name="verify-ruleset")
@@ -81,12 +79,16 @@ def ruleset_info(
     path: Path | None = typer.Argument(None, help="Path to a specific ruleset (or show active)."),
 ) -> None:
     """Show provenance of the active or specified ruleset."""
-    ruleset = load_ruleset(path or DEFAULT_RULESET_PATH)
+    resolved = resolve_ruleset(path)
+    ruleset = resolved.ruleset
 
     console.print(f"[bold]Ruleset version:[/bold] {ruleset.ruleset_version}")
     console.print(f"[bold]Regulation:[/bold] {ruleset.regulation}")
     console.print(f"[bold]Effective date:[/bold] {ruleset.effective_date}")
     console.print(f"[bold]Total rules:[/bold] {len(ruleset.rules)}")
+
+    source = str(path) if path is not None else resolved.describe()
+    print_line(f"[bold]Source:[/bold] {safe(source)}")
 
     categories: dict[str, list[str]] = {}
     for rule in ruleset.rules:
