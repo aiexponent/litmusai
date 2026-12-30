@@ -11,21 +11,10 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 
 from litmusai.models.report import NOTICE_RULES, OpenQuestion, ScreeningStatus
-from litmusai.models.system import SystemDescription
-from litmusai.wording import plain
+from litmusai.models.system import SystemDescription, fields_to_fill_in
 
 UNANSWERED = "not_answered"
 RULESET_FIELD = "ruleset"
-
-# The text `litmus init` writes, the same in every release so far.
-PLACEHOLDERS: dict[str, str] = {
-    "name": "My AI System",
-    "purpose": "Describe what the system does in one sentence.",
-    "system_description": (
-        "A more detailed description of the system: what inputs it takes, "
-        "what outputs it produces, and how those outputs are used."
-    ),
-}
 
 # field: (points, question, why it matters). No text says what an answer does to
 # a verdict, so nobody is steered towards one.
@@ -118,15 +107,6 @@ SCOPE: dict[str, tuple[list[str], str, str]] = {
         "Point (h) lists these objectives.",
     ),
 }
-
-
-def fields_to_fill_in(system: SystemDescription) -> list[str]:
-    """The text fields that are blank or still hold what `litmus init` wrote."""
-    return [
-        field
-        for field, placeholder in PLACEHOLDERS.items()
-        if plain(getattr(system, field)) in ("", placeholder)
-    ]
 
 
 def _unanswered(

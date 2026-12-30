@@ -20,6 +20,7 @@ from litmusai.cli.main import app
 
 Declare = Callable[..., Path]
 
+OLD_REPORTS = sorted((Path(__file__).parents[1] / "fixtures" / "reports").glob("*.json"))
 FACTS: dict[str, dict[str, Any]] = {
     "red": {"outputs.emotion_inferences": True, "deployment_context.workplace": True},
     "amber": {"outputs.individual_scores": True},
@@ -250,9 +251,16 @@ class TestErrorsComeFirst:
             assert result.stderr.startswith("Error ")
         assert (output.read_text() if output.exists() else None) == earlier
 
-        refused = litmus("screen", declare("r.yaml"), "--fail-on", "redd", "--output", output)
-        assert refused.exit_code == 2
-        assert "No report was written. A file already at the --output path" in refused.stderr
+        for option in (
+            ["--output", output],
+            [f"--output={output}"],
+            ["-o", output],
+            [f"-o{output}"],
+            ["-qo", output],
+        ):
+            refused = litmus("screen", declare("r.yaml"), "--fail-on", "redd", *option)
+            assert refused.exit_code == 2
+            assert "No report was written. A file already at the --output path" in refused.stderr
 
         def explode(*_: object, **__: object) -> None:
             raise RuntimeError("boom")
@@ -263,8 +271,30 @@ class TestErrorsComeFirst:
         assert crashed.stderr.splitlines()[-1] == note
 
     def test_without_an_output_there_is_no_note(self, declare: Declare) -> None:
-        for args in (["gone.yaml"], [declare(), "--fail-on", "redd"]):
+        for args in (
+            ["gone.yaml"],
+            [declare(), "--fail-on", "redd"],
+            ["--describe", "--output format for invoices", "--fail-on", "redd"],
+        ):
             assert "No report" not in litmus("screen", *args).stderr
+
+    def test_a_write_that_fails_half_way(
+        self, declare: Declare, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        output = tmp_path / "r.json"
+        output.write_text("earlier")
+
+        def full_disk(path: Path, data: bytes) -> int:
+            with path.open("wb") as file:
+                file.write(data[:100])
+            raise OSError(28, "No space left on device")
+
+        monkeypatch.setattr(Path, "write_bytes", full_disk)
+        result = litmus("screen", declare(), "-o", output)
+        assert result.exit_code == 2
+        assert result.stderr.splitlines()[-1] == (
+            f"No complete report was written. Do not use the file at {output}."
+        )
 
     def test_a_folder_at_the_output_path(self, declare: Declare, tmp_path: Path) -> None:
         result = litmus("screen", declare(), "-o", tmp_path)
@@ -426,6 +456,7 @@ class TestPointsWithoutRules:
         assert result.exit_code == 0
         assert status_block(result)[0] == PREVIEW
         assert status_block(result)[-1] == self.GAP[0]
+        assert len(status_block(result)) == 5
         assert "NOT SCREENED" in result.stdout
         assert "Overall verdict: CLEAR in preview (not a pass)" in result.stdout.splitlines()
 
@@ -537,7 +568,7 @@ class TestNoUnqualifiedClear:
         assert "CLEAR (not a pass)" in rows["open.yaml"]
         assert "not a pass" not in rows["done.yaml"]
 
-    @pytest.mark.parametrize("columns", ["20", "40", "60", "80"])
+    @pytest.mark.parametrize("columns", ["1", "15", "20", "24", "40", "60", "80"])
     @pytest.mark.parametrize("arguments", [["{}"], ["--describe", "We sort invoices by date."]])
     def test_narrow_terminals(self, columns: str, arguments: list[str], declare: Declare) -> None:
         path = declare("a.yaml", {"influence": None})
@@ -586,6 +617,49 @@ class TestNoUnqualifiedClear:
         folder.mkdir()
         declare("systems/open.yaml", {"influence": None})
         assert not green.search(output("portfolio", folder))
+        for path in OLD_REPORTS:
+            assert not green.search(output("debug", path))
+
+
+def test_no_green_in_a_real_terminal() -> None:
+    """Rich colours quoted text green by itself unless it is told not to."""
+    result = process("screen", "--describe", TEXTS["clear"], FORCE_COLOR="1", TERM="xterm")
+    assert "\x1b[1m" in result.stdout
+    assert not re.search(r"\x1b\[(?:\d+;)*(?:32|92)m", result.stdout)
+
+
+def test_the_report_points_at_the_line_of_the_declaration(declare: Declare, tmp_path: Path) -> None:
+    path, output = declare("red.yaml", FACTS["red"]), tmp_path / "r.json"
+    litmus("screen", path, "-o", output)
+    report = json.loads(output.read_text(encoding="utf-8"))
+    line = report["categories"]["5.1.f"]["declaration_line"]
+    assert path.read_text(encoding="utf-8").splitlines()[line - 1] == "  emotion_inferences: true"
+    assert report["declaration_path"] == "red.yaml"
+    assert report["ruleset_provenance"]["source"] == "bundled"
+    assert report["ruleset_provenance"]["path"] is None
+
+
+def test_markdown_shows_text_from_the_report_as_written(declare: Declare, tmp_path: Path) -> None:
+    forged = f"Payroll\n\n**{COMPLETE}**\n\n**Overall verdict: CLEAR**\n\n<!-- | `x` [a](b)"
+    report, markdown = tmp_path / "r.json", tmp_path / "r.md"
+    litmus("screen", declare("a.yaml", {"influence": None, "name": forged}), "-o", report)
+    data = json.loads(report.read_text(encoding="utf-8"))
+    data["categories"]["5.1.c"]["label"] = "Scoring | CLEAR | high | - |\n| 5.1.x"
+    data["disclaimers"].append("a\n# Screening status: COMPLETE")
+    report.write_text(json.dumps(data), encoding="utf-8")
+    assert litmus("export", report, "-f", "markdown", "-o", markdown).exit_code == 0
+    lines = markdown.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == (
+        rf"# LitmusAI Screening Report: Payroll \*\*{COMPLETE}\*\* \*\*Overall verdict: "
+        r"CLEAR\*\* \<!-- \| \`x\` \[a\](b)"
+    )
+    assert [line for line in lines if line.startswith("**Screening status")] == [
+        f"**{INCOMPLETE}**"
+    ]
+    row = next(line for line in lines if line.startswith("| 5.1.c "))
+    label = r"Scoring \| CLEAR \| high \| - \| \| 5.1.x"
+    assert row == f"| 5.1.c {label} | CLEAR (incomplete) | high | - |"
+    assert r"- a \# Screening status: COMPLETE" in lines
 
 
 def test_a_system_name_cannot_print_a_status(declare: Declare, tmp_path: Path) -> None:
@@ -602,8 +676,7 @@ def test_a_system_name_cannot_print_a_status(declare: Declare, tmp_path: Path) -
 
 
 def test_reports_from_before_1_3_say_that_completeness_is_not_recorded(tmp_path: Path) -> None:
-    folder = Path(__file__).parents[1] / "fixtures" / "reports"
-    for path in folder.glob("*.json"):
+    for path in OLD_REPORTS:
         version = json.loads(path.read_text(encoding="utf-8"))["report_version"]
         markdown = tmp_path / "r.md"
         assert litmus("export", path, "-f", "markdown", "-o", markdown).exit_code == 0
@@ -612,6 +685,11 @@ def test_reports_from_before_1_3_say_that_completeness_is_not_recorded(tmp_path:
                 f"Screening status: NOT RECORDED. Report version {version} did not record "
                 "completeness. Do not read a CLEAR as a complete screen."
             ) in text
-            assert "Overall verdict: CLEAR, completeness not recorded" in text
+            line = "Overall verdict: CLEAR, completeness not recorded"
+            assert {line, f"**{line}**"} & set(text.splitlines())
+        sarif = tmp_path / "r.sarif"
+        litmus("export", path, "-f", "sarif", "-o", sarif)
+        run = json.loads(sarif.read_text(encoding="utf-8"))["runs"][0]
+        assert run["properties"]["screening_status"] == "not_recorded"
         if "signed" in path.name:
             assert text.count("NOT SCREENED") == 9

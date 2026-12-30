@@ -92,6 +92,19 @@ class TestContent:
         assert "generative_media.intimate_depictions_intended" in asked
         assert "generative_media.safeguards.consent_demonstrable" not in asked
 
+    def test_the_line_comes_from_the_rule_that_gives_the_verdict(
+        self, complete: dict[str, Any]
+    ) -> None:
+        """Point (f) fires an amber rule too; put it first and let it read another field."""
+        amber = next(r for r in BUNDLED.rules if r.id == "rule_f_emotion_general")
+        others = [rule for rule in BUNDLED.rules if rule.id != amber.id]
+        amber = amber.model_copy(update={"expression": "system.deployment_context.workplace"})
+        ruleset = BUNDLED.model_copy(update={"rules": [amber, *others]})
+        lines = {"outputs.emotion_inferences": 5, "deployment_context.workplace": 9}
+        point = screen(complete, ruleset, line_of=lines.__getitem__)["categories"]["5.1.f"]
+        assert point["triggered_rules"][0] == amber.id
+        assert point["declaration_line"] == 5
+
     def test_a_date_a_list_and_text_are_stored(self, complete: dict[str, Any]) -> None:
         complete["metadata"]["last_reviewed"] = "2026-04-01"
         rule = Rule(
@@ -195,6 +208,16 @@ BAD_EDITS: dict[str, tuple[Edit, str]] = {
         "summary.screening_status: complete, but",
     ),
     "point not screened": (_set("summary/not_screened", ["5.1.c"]), "complete, but"),
+    "unknown point not screened": (
+        _set("summary/not_screened", ["5.1.z"]),
+        "summary.not_screened: ",
+    ),
+    "amber count edited": (_set("summary/amber_count", 1), "summary.amber_count: "),
+    "placeholder left in": (_set("system/name", "My AI System"), "complete, but"),
+    "inferred facts in a complete report": (
+        _set("inferred_facts", [{"field": "inputs.biometric", "value": True}]),
+        "inferred_facts: a complete report has none",
+    ),
     "red point not screened": (_set("summary/not_screened", ["5.1.f"]), "summary.not_screened: "),
     "notice rule fired": (
         _set("categories/5.1.a/triggered_rules", ["rule_a_questions_not_answered"]),
@@ -236,6 +259,17 @@ def test_an_incomplete_report_cannot_be_edited_to_complete(complete: dict[str, A
     edited["open_questions"] = []
     with pytest.raises(ValidationError, match="complete, but"):
         ScreeningReport.model_validate(edited)
+
+
+def test_a_point_without_rules_cannot_be_edited_away(complete: dict[str, Any]) -> None:
+    report = screen(complete, one_point_ruleset())
+    ScreeningReport.model_validate(report)
+    for points in ([], report["summary"]["not_screened"] * 2):
+        edited = deepcopy(report)
+        edited["summary"] |= {"not_screened": points, "screening_status": "complete"}
+        edited["open_questions"] = []
+        with pytest.raises(ValidationError, match="does not match the rationales"):
+            ScreeningReport.model_validate(edited)
 
 
 class TestLoading:

@@ -8,8 +8,9 @@ are plain text: an output escapes them for its own format.
 from __future__ import annotations
 
 from litmusai.categories import ARTICLE_5_CATEGORIES
-from litmusai.engine.completeness import PLACEHOLDERS, RULESET_FIELD
+from litmusai.engine.completeness import RULESET_FIELD
 from litmusai.models.report import DeclaredFact, OpenQuestion, ScreeningReport
+from litmusai.models.system import PLACEHOLDERS
 from litmusai.wording import plain
 
 # What a clear result carries, by status. Nothing for a complete screen, or for a
@@ -19,14 +20,7 @@ _MARK = {"incomplete": "incomplete", "preview": "preview"}
 
 def not_screened(report: ScreeningReport) -> list[str]:
     """The points the ruleset had no rules for."""
-    if report.report_version == "1.3":
-        return report.summary.not_screened
-    # Before 1.3 only the rationale says so.
-    return [
-        point
-        for point, category in report.categories.items()
-        if category.rationale.endswith("was not screened.")
-    ]
+    return [point for point, category in report.categories.items() if category.has_no_rules]
 
 
 def missing_answers(report: ScreeningReport) -> list[OpenQuestion]:

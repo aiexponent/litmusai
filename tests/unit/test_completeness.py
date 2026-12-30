@@ -17,9 +17,10 @@ from litmusai.categories import (
     V1_0_RULESET_PATH,
 )
 from litmusai.cli.commands.init import _TEMPLATE
-from litmusai.engine.completeness import INFLUENCE, PLACEHOLDERS, SCOPE, open_questions
+from litmusai.engine.completeness import INFLUENCE, SCOPE, open_questions
 from litmusai.engine.screener import Screener
 from litmusai.models import Influence, Ruleset, Scope, ScreeningReport, SystemDescription
+from litmusai.models.system import PLACEHOLDERS
 from litmusai.rulesets import load_ruleset
 
 ANSWERED = dict.fromkeys(Influence.model_fields, "no")

@@ -224,7 +224,8 @@ def test_signer_name_on_every_surface(signer: str, shown: str, tmp_path: Path) -
     assert provenance["display_label"] == label
     for surface in ("screen", "portfolio", "debug"):
         assert f"Ruleset: {label}\n" in outputs[surface], surface
-    assert f"**Ruleset:** {label}\n" in outputs["export-markdown"]
+    escaped = label.replace("[", r"\[").replace("]", r"\]")
+    assert f"**Ruleset:** {escaped}\n" in outputs["export-markdown"]
     assert f"ruleset_signer: {shown} (declared, identity unverified)\n" in outputs["--version"]
     assert f"Declared signer: {shown}, {DATE}\n" in outputs["use-ruleset"]
     assert f"Declared signer: {shown}\n" in outputs["ruleset-info"]

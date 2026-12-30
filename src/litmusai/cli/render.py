@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -66,6 +67,7 @@ def print_verdict(report: ScreeningReport) -> None:
 
 
 _MARK_WIDTH = len("(incomplete)")
+_NARROWEST_TABLE = 24  # below this the table would cut the verdicts off
 
 
 def _results_table(report: ScreeningReport) -> Table:
@@ -97,7 +99,12 @@ def print_screening(report: ScreeningReport, resolved: ResolvedRuleset) -> None:
         indent = line[: len(line) - len(line.lstrip())]
         print_line(f"{indent}{safe(line)}")
     console.print()
-    console.print(_results_table(report))
+    if console.width < _NARROWEST_TABLE:
+        for point, category in report.categories.items():
+            verdict = styled(point_verdict(report, point), verdict_style(report, category.verdict))
+            print_line(f"{point}: {verdict}")
+    else:
+        console.print(_results_table(report))
     console.print()
     print_verdict(report)
     print_line(f"  {safe(count_line(report))}")
@@ -108,13 +115,27 @@ def print_screening(report: ScreeningReport, resolved: ResolvedRuleset) -> None:
 # ── When no report is written ──
 
 _NO_REPORT = "No report was written."
+# --output or -o, also after --quiet's letter: -o, -or.json, -qo.
+_OUTPUT_OPTION = re.compile(r"--output(=|$)|-q*o")
+_TAKES_A_VALUE = {"--describe", "-d", "--fail-on", "--ruleset"}
 
 
-def no_report_note(output: Path) -> str:
-    """For an error: an older report at the output path must not be taken for this run's."""
-    if os.path.isfile(output):  # noqa: PTH113  (Path.is_file can raise)
-        return f"{_NO_REPORT} The file at {output} is not from this run."
-    return _NO_REPORT
+def no_report_note(output: Path, *, writing: bool) -> str:
+    """For an error: a file at the output path must not be taken for this run's report."""
+    if not os.path.isfile(output):  # noqa: PTH113  (Path.is_file can raise)
+        return _NO_REPORT
+    if writing:
+        # The write may have failed half way, over an earlier report.
+        return f"No complete report was written. Do not use the file at {output}."
+    return f"{_NO_REPORT} The file at {output} is not from this run."
+
+
+def _asks_for_output(args: list[str]) -> bool:
+    before = ["", *args]
+    return any(
+        _OUTPUT_OPTION.match(arg) and previous not in _TAKES_A_VALUE
+        for previous, arg in zip(before, args, strict=False)
+    )
 
 
 class ReportCommand(TyperCommand):
@@ -126,9 +147,7 @@ class ReportCommand(TyperCommand):
             return super().parse_args(ctx, args)
         except Exception as exc:
             # Not `except UsageError`: typer may bring its own copy of click.
-            if getattr(exc, "exit_code", None) == ExitCode.ERROR and any(
-                arg.startswith(("-o", "--output")) for arg in given
-            ):
+            if getattr(exc, "exit_code", None) == ExitCode.ERROR and _asks_for_output(given):
                 typer.echo(
                     f"{_NO_REPORT} A file already at the --output path is not from this run.",
                     err=True,

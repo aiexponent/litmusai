@@ -149,6 +149,20 @@ class TestDeclarations:
         ruleset.write_bytes(b"\xef\xbb\xbf" + DEFAULT_RULESET_PATH.read_bytes())
         assert run("verify-ruleset", ruleset)[0] == 0
 
+    def test_a_number_too_large_for_python(self, tmp_path: Path) -> None:
+        path = tmp_path / "large.yaml"
+        path.write_text(
+            DECLARATION + "mitigations: !!timestamp 2001-01-01 00:00:00+9999999999:00\n"
+        )
+        assert_clean_error(run("screen", path), "Error reading")
+
+    def test_portfolio_takes_either_letter_case(self, tmp_path: Path) -> None:
+        (tmp_path / "ONE.YAML").write_text(DECLARATION)
+        (tmp_path / "two.Yml").write_text(DECLARATION)
+        code, stdout, _ = run("portfolio", tmp_path)
+        assert code == 0
+        assert stdout.count("Invoice sorter") == 2
+
     @pytest.mark.parametrize("value", ["!!timestamp x", "!!bool maybe", "!!int ''"])
     def test_python_internals_are_not_shown(self, value: str, tmp_path: Path) -> None:
         path = tmp_path / "tag.yaml"

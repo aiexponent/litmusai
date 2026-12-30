@@ -65,6 +65,15 @@ class LoadedDeclaration:
         return line
 
 
+def _identity(key: yaml.ScalarNode) -> tuple[str, str]:
+    """What makes two keys the same once PyYAML has built the values."""
+    if key.tag == "tag:yaml.org,2002:merge":
+        return key.tag, ""  # any key with this tag merges, whatever it is called
+    if key.tag == "tag:yaml.org,2002:value":
+        return "tag:yaml.org,2002:str", key.value  # PyYAML turns it into text
+    return key.tag, key.value
+
+
 def _repeated_keys(root: yaml.Node) -> list[str]:
     """One sentence for every key given twice in one block, in file order."""
     found: list[tuple[int, str]] = []
@@ -83,9 +92,9 @@ def _repeated_keys(root: yaml.Node) -> list[str]:
                 if not isinstance(key, yaml.ScalarNode):
                     continue  # a list or block as a key is refused by the constructor
                 name, line = f"{prefix}{key.value}", key.start_mark.line + 1
-                first = first_lines.get((key.tag, key.value))
+                first = first_lines.get(_identity(key))
                 if first is None:
-                    first_lines[key.tag, key.value] = line
+                    first_lines[_identity(key)] = line
                 else:
                     sentence = f"the key '{name}' on line {line} is repeated"
                     found.append((line, f"{sentence}; it is already on line {first}"))

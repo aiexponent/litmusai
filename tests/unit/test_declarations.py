@@ -57,8 +57,21 @@ class TestRepeatedKeys:
                 15,
             ),
             ("scope: {role: both, role: deployer}\n", "scope.role", 13, 13),
+            # PyYAML turns a key tagged !!value into text, so it replaces the first one.
+            ("!!value outputs: {}\n", "outputs", 13, 10),
+            ("  !!value emotion_inferences: false\n", "outputs.emotion_inferences", 13, 11),
+            ("<<: {scope: {}}\n!!merge more: {scope: {role: deployer}}\n", "more", 14, 13),
         ],
-        ids=["block", "nested", "quoted", "three levels", "one line"],
+        ids=[
+            "block",
+            "nested",
+            "quoted",
+            "three levels",
+            "one line",
+            "value tag",
+            "value tag inside",
+            "merge tag",
+        ],
     )
     def test_key_and_line_are_named(
         self, extra: str, key: str, line: int, first: int, tmp_path: Path

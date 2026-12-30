@@ -2,16 +2,26 @@
 
 from __future__ import annotations
 
+import re
+
 from litmusai.models.report import ScreeningReport
 from litmusai.status import point_verdict, status_sentence, verdict_lines
-from litmusai.wording import stored_label, unchecked_signature_note
+from litmusai.wording import plain, stored_label, unchecked_signature_note
+
+# What could end a table cell, start a tag, a link, a heading or emphasis.
+_MARKUP = re.compile(r"([\\`*\[\]<|#~])")
+
+
+def _text(value: object) -> str:
+    """A value from the report: one line, shown as written."""
+    return _MARKUP.sub(r"\\\1", plain(value))
 
 
 def to_markdown(screening: ScreeningReport) -> str:
     report = screening.model_dump(mode="json")
     lines: list[str] = []
 
-    lines.append(f"# LitmusAI Screening Report: {screening.system.name}")
+    lines.append(f"# LitmusAI Screening Report: {_text(screening.system.name)}")
     lines.append("")
     lines.append(f"**{status_sentence(screening)}**")
     lines.append("")
@@ -19,13 +29,13 @@ def to_markdown(screening: ScreeningReport) -> str:
     lines.append(f"**{verdict}**")
     lines += [note.strip() for note in notes]
     lines.append("")
-    lines.append(f"**Ruleset:** {stored_label(report)}")
+    lines.append(f"**Ruleset:** {_text(stored_label(report))}")
     lines.append(f"**Generated:** {report.get('generated_at', '')}")
     lines.append(f"**Input hash:** `{report.get('input_hash_sha256', '')}`")
     lines.append("")
     note = unchecked_signature_note(report)
     if note:
-        lines += [note, ""]
+        lines += [_text(note), ""]
     lines.append("---")
     lines.append("")
     lines.append("## Results by Category")
@@ -35,9 +45,9 @@ def to_markdown(screening: ScreeningReport) -> str:
 
     for cat_id, cat in report.get("categories", {}).items():
         confidence = cat.get("confidence", "?")
-        rules = ", ".join(cat.get("triggered_rules", [])) or "-"
+        rules = _text(", ".join(cat.get("triggered_rules", []))) or "-"
         lines.append(
-            f"| {cat_id} {cat.get('label', '')} | {point_verdict(screening, cat_id)} | {confidence} | {rules} |"
+            f"| {cat_id} {_text(cat.get('label', ''))} | {point_verdict(screening, cat_id)} | {confidence} | {rules} |"
         )
 
     lines.append("")
@@ -46,7 +56,7 @@ def to_markdown(screening: ScreeningReport) -> str:
     lines.append("## Disclaimers")
     lines.append("")
     for disc in report.get("disclaimers", []):
-        lines.append(f"- {disc}")
+        lines.append(f"- {_text(disc)}")
 
     lines.append("")
     lines.append("---")

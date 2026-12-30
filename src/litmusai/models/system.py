@@ -7,6 +7,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, Field, field_validator
 
+from litmusai.wording import plain
+
 _POPULATION_CATEGORIES = frozenset(
     {
         "general_public",
@@ -260,3 +262,23 @@ class SystemDescription(BaseModel, extra="forbid"):
     scope: Scope = Scope()
     mitigations: list[str] = Field(default_factory=list)
     metadata: Metadata = Metadata()
+
+
+# The text `litmus init` writes, the same in every release so far.
+PLACEHOLDERS: dict[str, str] = {
+    "name": "My AI System",
+    "purpose": "Describe what the system does in one sentence.",
+    "system_description": (
+        "A more detailed description of the system: what inputs it takes, "
+        "what outputs it produces, and how those outputs are used."
+    ),
+}
+
+
+def fields_to_fill_in(system: SystemDescription) -> list[str]:
+    """The text fields that are blank or still hold what `litmus init` wrote."""
+    return [
+        field
+        for field, placeholder in PLACEHOLDERS.items()
+        if plain(getattr(system, field)) in ("", placeholder)
+    ]

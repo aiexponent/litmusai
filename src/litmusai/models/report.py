@@ -9,7 +9,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from litmusai.categories import ARTICLE_5_CATEGORIES, OMNIBUS_CATEGORIES
-from litmusai.models.system import SystemDescription
+from litmusai.models.system import SystemDescription, fields_to_fill_in
 from litmusai.wording import SIGNATURE_STATUS_DESCRIPTION
 
 Verdict = Literal["clear", "amber", "red"]
@@ -76,6 +76,11 @@ class CategoryResult(BaseModel, extra="forbid"):
     declaration_line: int | None = Field(
         default=None, ge=1, description="For amber and red: the line of the main fact, from 1."
     )
+
+    @property
+    def has_no_rules(self) -> bool:
+        """The ruleset had no rules for this point. Every version says so in the rationale."""
+        return self.rationale.endswith("was not screened.")
 
 
 class ReportSummary(BaseModel, extra="forbid"):
@@ -202,11 +207,11 @@ class ScreeningReport(BaseModel, extra="forbid", json_schema_extra=_STATUS_REQUI
             problems.append(
                 "ruleset_provenance.signature_status: a 1.3 report has unsigned or declared"
             )
-        if any(
-            point not in self.categories or self.categories[point].triggered_rules
-            for point in self.summary.not_screened
-        ):
-            problems.append("summary.not_screened: it names a point that has triggered rules")
+        without_rules = [point for point, c in self.categories.items() if c.has_no_rules]
+        if sorted(self.summary.not_screened) != sorted(without_rules):
+            problems.append("summary.not_screened: it does not match the rationales")
+        if self.inferred_facts and status != "preview":
+            problems.append(f"inferred_facts: a {status} report has none")
         blocking = any(question.blocking for question in self.open_questions)
         if status == "incomplete" and not blocking:
             problems.append("open_questions: an incomplete report has a blocking question")
@@ -214,8 +219,8 @@ class ScreeningReport(BaseModel, extra="forbid", json_schema_extra=_STATUS_REQUI
             problems.append(f"open_questions: a {status} report has no blocking question")
         if status == "complete" and self._has_gap():
             problems.append(
-                "summary.screening_status: complete, but the influence questions are not all "
-                "answered or a point was not screened"
+                "summary.screening_status: complete, but an answer is missing or a point was "
+                "not screened"
             )
         return problems
 
@@ -223,6 +228,7 @@ class ScreeningReport(BaseModel, extra="forbid", json_schema_extra=_STATUS_REQUI
         fired = {rule for category in self.categories.values() for rule in category.triggered_rules}
         return bool(
             self.summary.not_screened
+            or fields_to_fill_in(self.system)
             or "not_answered" in self.system.influence.model_dump().values()
             or fired & NOTICE_RULES.keys()
         )

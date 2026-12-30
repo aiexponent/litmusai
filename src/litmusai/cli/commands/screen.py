@@ -112,13 +112,15 @@ def screen(
 
     Pass a system.yaml path or --describe. --describe gives a preview, never a complete screen.
     """
+    writing = False
     try:
         report, resolved = _screen(path, describe, ruleset_path)
         if output is not None:
+            writing = True
             write_text(output, json.dumps(report.model_dump(mode="json"), indent=2) + "\n")
     except Exception as exc:
         if output is not None:
-            exc.add_note(no_report_note(output))
+            exc.add_note(no_report_note(output, writing=writing))
         raise
 
     if quiet:
