@@ -12,10 +12,14 @@ from typer.core import TyperGroup
 
 from litmusai import __version__
 from litmusai.categories import ARTICLE_5_CATEGORIES
-from litmusai.errors import ExitCode, LitmusError
+from litmusai.errors import ExitCode, LitmusError, notes
 from litmusai.rulesets import resolve_ruleset
 from litmusai.wording import SIGNATURE_NOT_CHECKED, plain, readable_name
 
+EXIT_CODES = (
+    "Exit codes: 0 complete, below threshold (not approval); 1 threshold met; 2 error; "
+    "3 verify mismatch; 4 incomplete"
+)
 _ISSUES_URL = "https://github.com/aiexponent/litmusai/issues"
 
 
@@ -43,7 +47,8 @@ class LitmusGroup(TyperGroup):
             self._fail(
                 [
                     f"Error: unexpected {type(exc).__name__}: {message}. "
-                    f"Fix: run litmus --debug <command> and report it at {_ISSUES_URL}"
+                    f"Fix: run litmus --debug <command> and report it at {_ISSUES_URL}",
+                    *notes(exc),
                 ],
                 ExitCode.ERROR,
             )
@@ -64,6 +69,7 @@ app = typer.Typer(
         f"Screens the {len(ARTICLE_5_CATEGORIES)} categories of Article 5(1), "
         "points (a) to (h) plus (ba) and (bb) from Regulation (EU) 2026/1744."
     ),
+    epilog=EXIT_CODES,
     no_args_is_help=True,
     add_completion=False,
     pretty_exceptions_enable=False,

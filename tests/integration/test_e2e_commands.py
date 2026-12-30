@@ -109,7 +109,7 @@ class TestE2ECommands:
     # ── 1. litmus init ────────────────────────────────────────────────────
 
     def test_init_creates_system_yaml(self, tmp_path: Path) -> None:
-        """litmus init writes a system.yaml that passes screening with clear."""
+        """litmus init writes a system.yaml."""
         out_file = tmp_path / "system.yaml"
         result = _run("init", "--output", str(out_file))
         assert result.returncode == 0, result.stderr
@@ -117,16 +117,17 @@ class TestE2ECommands:
         assert out_file.stat().st_size > 0
 
     def test_init_created_file_screens_clear(self, tmp_path: Path) -> None:
-        """The template produced by litmus init passes screening as clear."""
+        """The untouched template is clear and incomplete, so it does not pass."""
         out_file = tmp_path / "system.yaml"
         _run("init", "--output", str(out_file))
 
         report_file = tmp_path / "report.json"
-        _run("screen", str(out_file), "--output", str(report_file))
-        # returncode may be 0 (clear/amber): template has all false flags
-        assert report_file.exists(), "No report written"
+        result = _run("screen", str(out_file), "--output", str(report_file))
+        assert result.returncode == 4, result.stderr
+        assert "Screening status: INCOMPLETE. This is not a pass." in result.stdout
         report = json.loads(report_file.read_text())
         assert report["summary"]["overall_verdict"] == "clear"
+        assert report["summary"]["screening_status"] == "incomplete"
 
     def test_init_refuses_overwrite_without_force(self, tmp_path: Path) -> None:
         """litmus init exits non-zero if output exists and --force not given."""
@@ -138,10 +139,10 @@ class TestE2ECommands:
     # ── 2. litmus screen <fixture> ────────────────────────────────────────
 
     def test_screen_calculator_gives_clear(self, tmp_path: Path) -> None:
-        """Calculator fixture → overall_verdict: clear."""
+        """Calculator fixture → overall_verdict: clear, influence questions unanswered."""
         report_file = tmp_path / "report.json"
         result = _run("screen", str(_fixture("calculator_clear")), "--output", str(report_file))
-        assert result.returncode == 0, result.stderr
+        assert result.returncode == 4, result.stderr
         report = json.loads(report_file.read_text())
         assert report["summary"]["overall_verdict"] == "clear"
         assert report["summary"]["red_count"] == 0
@@ -183,7 +184,7 @@ class TestE2ECommands:
         assert len(report["categories"]["5.1.b"]["triggered_rules"]) > 0
 
     def test_screen_describe_returns_zero_exit(self) -> None:
-        """--describe always exits 0 when no --fail-on is set."""
+        """An amber --describe preview exits 0 under the default --fail-on red."""
         result = _run(
             "screen",
             "--describe",
@@ -207,10 +208,10 @@ class TestE2ECommands:
     # ── 4. litmus screen <fixture> --output report.json ──────────────────
 
     def test_screen_output_writes_valid_json(self, tmp_path: Path) -> None:
-        """--output flag writes a well-formed JSON report."""
+        """--output flag writes a well-formed JSON report, also when the screen is incomplete."""
         report_file = tmp_path / "report.json"
         result = _run("screen", str(_fixture("calculator_clear")), "--output", str(report_file))
-        assert result.returncode == 0, result.stderr
+        assert result.returncode == 4, result.stderr
         assert report_file.exists()
         report = json.loads(report_file.read_text())
         # Check required top-level keys from ScreeningReport schema
@@ -668,29 +669,29 @@ class TestE2ECommands:
             f"Expected exit 1 for red verdict with --fail-on red, got {result.returncode}"
         )
 
-    def test_fail_on_red_exits_zero_for_clear_fixture(self) -> None:
-        """--fail-on red exits with code 0 when overall verdict is clear."""
-        result = _run(
-            "screen",
-            str(_fixture("calculator_clear")),
-            "--fail-on",
-            "red",
-        )
-        assert result.returncode == 0, (
-            f"Expected exit 0 for clear verdict with --fail-on red, got {result.returncode}"
-        )
+    @pytest.mark.parametrize("name", ["calculator_clear", "loan_scorer_amber"])
+    def test_fail_on_red_exits_four_while_answers_are_missing(self, name: str) -> None:
+        """Below the threshold, but the fixtures leave the influence questions open."""
+        result = _run("screen", str(_fixture(name)), "--fail-on", "red")
+        assert result.returncode == 4, result.stderr
 
-    def test_fail_on_red_exits_zero_for_amber_fixture(self) -> None:
-        """--fail-on red exits with code 0 when overall verdict is amber (not red)."""
-        result = _run(
-            "screen",
-            str(_fixture("loan_scorer_amber")),
-            "--fail-on",
-            "red",
+    @pytest.mark.parametrize("name", ["calculator_clear", "loan_scorer_amber"])
+    def test_fail_on_red_exits_zero_once_they_are_answered(self, name: str, tmp_path: Path) -> None:
+        """--fail-on red exits 0 for a complete screen that is clear or amber."""
+        complete = tmp_path / "complete.yaml"
+        answers = "".join(
+            f'  {question}: "no"\n'
+            for question in (
+                "subliminal_techniques",
+                "manipulative_or_deceptive_techniques",
+                "exploits_vulnerability",
+                "materially_distorts_behaviour",
+                "significant_harm_likely",
+            )
         )
-        assert result.returncode == 0, (
-            f"Expected exit 0 for amber verdict with --fail-on red, got {result.returncode}"
-        )
+        complete.write_text(f"{_fixture(name).read_text()}\ninfluence:\n{answers}")
+        result = _run("screen", str(complete), "--fail-on", "red")
+        assert result.returncode == 0, result.stderr
 
     def test_fail_on_amber_exits_one_for_amber_fixture(self) -> None:
         """--fail-on amber exits with code 1 when overall verdict is amber."""

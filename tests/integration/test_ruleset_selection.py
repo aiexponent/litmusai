@@ -288,7 +288,9 @@ class TestSourceIsPrinted:
         result = litmus("screen", RED, "--quiet", "--ruleset", custom)
         assert result.exit_code == 1
         assert result.stdout == ""
-        assert result.stderr == f"Ruleset: local-test (--ruleset, {custom})\n"
+        ruleset, status = result.stderr.splitlines()
+        assert ruleset == f"Ruleset: local-test (--ruleset, {custom})"
+        assert status.startswith("Screening status: INCOMPLETE. This is not a pass. Needed: ")
 
     def test_ruleset_info(self, custom: Path) -> None:
         assert f"Source: {BUNDLED_SOURCE}" in litmus("ruleset-info").stdout
