@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,7 @@ from typer.testing import CliRunner
 
 from litmusai.cli.commands.init import _TEMPLATE
 from litmusai.cli.main import app
-from litmusai.declarations import load_declaration
+from litmusai.declarations import _FIELD_IN_TEXT, load_declaration
 from litmusai.errors import InputError
 from litmusai.files import _repository_names_a_user, repository_path
 from litmusai.models import SystemDescription
@@ -243,9 +244,17 @@ class TestKeysThatCouldHideAnAnswer:
             ('? outputs\n: other: "x\n  emotion_inferences: true\n  "', "emotion_inferences"),
             ('outputs:\n  other: "x\n    emotion_inferences: true"', "emotion_inferences"),
             ('outputs: {other: "x,\n  !!bool emotion_inferences: true"}', "emotion_inferences"),
+            ('outputs: {other: "x\n  - emotion_inferences: true"}', "emotion_inferences"),
+            ('outputs: {other: "x;\n  a; emotion_inferences: true"}', "emotion_inferences"),
+            ('outputs: {other: "emotion_inferences: true,\n  a"}', "emotion_inferences"),
+            ('outputs: {other: "x,\n  emotion_inferences # c\n  : true"}', "emotion_inferences"),
+            ('outputs: {other: "x,\n  \u200bemotion_inferences: true"}', "emotion_inferences"),
             ('deployment_context: {other: "x,\n  education: yes"}', "education"),
+            ('deployment_context: {other: "x,\n  workplace: y"}', "workplace"),
+            ('deployment_context: {other: "x,\n  workplace: 1, a"}', "workplace"),
+            ('deployment_context: {other: "x,\n  workplace: !!bool true"}', "workplace"),
+            ('deployment_context: {other: "x,\n  workplace: # c\n    true"}', "workplace"),
         ],
-        ids=["braces", "aligned", "json", "plain", "explicit key", "deeper", "tag", "word"],
     )
     def test_a_value_cannot_have_an_answer_inside_it(
         self, outputs: str, field: str, line_end: str, tmp_path: Path
@@ -253,7 +262,7 @@ class TestKeysThatCouldHideAnAnswer:
         """Before: the red example with its outputs written like this was CLEAR, exit 0."""
         text = f"{BASE[: BASE.index('outputs:')]}{outputs}\n"
         loaded = yaml.safe_load(text)
-        assert not {"emotion_inferences", "education"} & {
+        assert not {"emotion_inferences", "education", "workplace"} & {
             *loaded.get("outputs", {}),
             *loaded.get("deployment_context", {}),
         }
@@ -266,11 +275,20 @@ class TestKeysThatCouldHideAnAnswer:
         texts = [
             '"One purpose:\n    education: for all, and emotion_inferences\n    are off."',
             '"emotion_inferences: false, on one line"',
+            '"In the\n    workplace: no recording of people takes place."',
+            '"Kept on file.\n    notes: on file with the DPO"',
             "Counts\n    visitors, whatever their role is",
         ]
         for text in texts:
             path = write(tmp_path, BASE.replace("Counts visitors.", text))
             assert load_declaration(path).system.purpose
+
+    @pytest.mark.parametrize("piece", ["\n", " ", "!a ", "education ", "education:\n", ",! "])
+    def test_a_long_text_does_not_stall_the_check(self, piece: str) -> None:
+        text = f'"{piece * 20_000}"'
+        started = time.perf_counter()
+        assert _FIELD_IN_TEXT.search(text) is None
+        assert time.perf_counter() - started < 5  # a pattern that backtracks takes minutes
 
     def test_quoted_and_block_text_over_indented_lines_is_fine(self, tmp_path: Path) -> None:
         text = BASE.replace("Counts visitors.", '"Counts\n\n  visitors."').replace(

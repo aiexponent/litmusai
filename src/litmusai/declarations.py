@@ -198,14 +198,16 @@ def _field_names(model: type[BaseModel]) -> set[str]:
 
 
 _NAMES = sorted(_field_names(SystemDescription), key=len, reverse=True)
-# A field name where a key can stand: first on a line, or after a brace, a bracket or a comma.
-# A name that is also a common word, such as "education", counts only with an answer after it.
+_LONG_NAMES = "|".join(name for name in _NAMES if "_" in name)
+_WORDS = "|".join(name for name in _NAMES if "_" not in name)
+# Spaces, blank lines and comments, which YAML allows around a colon.
+_GAP = r"(?:[^\S\n]*(?:\#[^\n]*)?\n)*[^\S\n]*"
+# A field name with a colon after it. A name that is also a common word, such as
+# "education", counts only when an answer and nothing else follows.
 _FIELD_IN_TEXT = re.compile(
-    r"(?:^|[{\[,?])\s*(?:[!&]\S*\s+)*[\\\"']*(?:"
-    rf"(?P<long>{'|'.join(name for name in _NAMES if '_' in name)})[\\\"']*\s*:"
-    rf"|(?P<word>{'|'.join(name for name in _NAMES if '_' not in name)})[\\\"']*\s*:"
-    r"\s*[\\\"']*(?i:true|false|yes|no|on|off|not_sure)\b)",
-    re.MULTILINE,
+    rf"(?<!\w)(?:(?P<long>{_LONG_NAMES})[\\\"']*{_GAP}:"
+    rf"|(?P<word>{_WORDS})[\\\"']*{_GAP}:{_GAP}(?:!\S*\s+)?[\\\"']*"
+    r"(?i:true|false|yes|no|on|off|y|n|t|f|1|0|not_sure)(?=[\\\"']*\s*(?:[,}\]\#\n]|$)))"
 )
 
 
