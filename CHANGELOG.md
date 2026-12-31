@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every run of `screen` and `portfolio` prints the ruleset and where it came from: `--ruleset`, the saved selection or the package. With `--quiet` that line goes to stderr. `--version` and `ruleset-info` print it too.
 - **Report version 1.3.** Every report says whether the screen is complete.
   - `summary.screening_status` is `complete`, `incomplete` or `preview`, and `open_questions` lists what is still open and why it matters.
-  - A screen is incomplete when an `influence` question is not answered (`not_sure` is an answer), when `name`, `purpose` or `system_description` is blank or still has the `litmus init` text, or when the ruleset has no rules for one of the ten points. This does not depend on the ruleset in use. Unanswered `scope` questions are listed and do not count.
+  - A screen is incomplete when a fact is not in the file, when an `influence` question is not answered (`not_sure` is an answer), when `name`, `purpose` or `system_description` is blank or still has the `litmus init` text, or when the ruleset has no rules for one of the ten points. This does not depend on the ruleset in use. Unanswered `scope` questions are listed and do not count.
   - `summary.not_screened` names the points the ruleset has no rules for. The terminal, `debug` and Markdown show `NOT SCREENED` for them. In JSON their `verdict` is still `clear`.
   - Amber and red points carry `declared_facts` and `declaration_line`. The report carries `declaration_path` and the ruleset's `source` and `path`, always relative or a file name.
   - Read a 1.3 report with 1.3.0. Version 1.2.1 opens one but does not show its screening status.
@@ -43,10 +43,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The table has a Status column, and the totals follow it. Files are in order of name.
   - The help text says that subfolders are not scanned and that the command applies no threshold.
 - **`litmus screen` exits 4 when the screen is incomplete** and `--fail-on` is `red` (the default) or `amber`, unless the threshold is met, which still exits 1. Exit 0 from a declaration file now means a complete screen below the threshold. `--fail-on none` still exits 0. Pipelines that passed with unanswered `influence` questions will now fail: answer all five questions. `not_sure` counts as an answer.
+- **A fact that is not in the file makes the screen incomplete.** Every field under `inputs`, `outputs`, `deployment_context` and `generative_media` needs a value in the file. Releases 1.0.0 to 1.2.1 read a missing fact as `false` and did not say so, so deleting the line that made a system red gave CLEAR.
+  - The terminal, `--quiet`, Markdown, SARIF and `open_questions` in the JSON report name each missing fact. A whole missing block is one line, except in the JSON.
+  - A missing fact is never listed under `declared_facts`. A clear point that rests on one has `low` confidence. Verdicts and input hashes do not change.
+  - A file written before 1.1.0 lacks `generative_media`, `inputs.social_behaviour_data` and `outputs.detrimental_treatment_unrelated_context`, and exits 4 until you add them. Set each one to what is true.
 - **`--fail-on` accepts `red`, `amber` or `none`, in any letter case, and refuses anything else** with exit code 2. A typing error used to switch the gate off.
 - **`litmus screen` takes exactly one input.** A file together with `--describe`, neither of them, or a blank description exits 2. The file used to be ignored when both were given.
-- The six files in `examples/` answer the `influence` questions, so each is a complete screen. Their verdicts are the same.
-- The `litmus init` template says what the screen needs to be complete.
+- The six files in `examples/` answer the `influence` questions and give every fact, so each is a complete screen. Their verdicts are the same.
+- The `litmus init` template says what the screen needs to be complete, and explains more of its fields. A system that infers emotions sets `outputs.emotion_inferences`.
+- When the threshold is met, the GitHub Action says so in the log, before anything about the screening status.
 - With `--quiet`, a screen that is not complete prints its status on stderr.
 - When `litmus screen`, `litmus export` or `litmus portfolio` fails, the error says that no report was written, and whether a file from an earlier run is at the `--output` path.
 - **Every failure is one line that says what is wrong and how to fix it, with exit code 2.** A missing output folder or an invalid ruleset used to print a Python traceback and exit 1, the code for "threshold met". An unexpected internal error also exits 2.
@@ -64,7 +69,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `litmus screen` prints the screening status above the results, with the questions that are still open. The verdict and the sentence that belongs to it follow the table.
 - `litmus screen`, `litmus debug`, the Markdown export and the portfolio table never show a bare `CLEAR` for a screen that is not complete. Reports from before 1.3 are marked "completeness not recorded".
 - The wording of two report fields changed: the rationale of a clear point says "on the declared facts", or that not all of its questions are answered, and the penalty names the lower limit for SMEs (Art. 99(6)).
-- `litmus verify` says that the check covers the declared input only.
+- `litmus verify` says that the check covers the declared input only. A difference is reported as `MISMATCH` (was `TAMPERED`), because an edited declaration or the wrong file gives it too. The exit code is still 3.
+- `litmus diff-ruleset --help` gives the exit codes. Its JSON output escapes every character outside ASCII.
+- A declaration larger than 1 MB, or a ruleset or report larger than 10 MB, is refused with exit code 2.
 - Text taken from a file, such as a signer or system name, prints as written and on one line.
 
 ### Fixed
@@ -72,6 +79,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A declaration that repeats a key is refused** with exit code 2, and the error names the key and the line. Earlier versions kept the last of the two and said nothing, so a second `outputs:` block could hide an answer.
 - **A declaration that uses a YAML merge key (`<<`) is refused** with exit code 2, and the error names the line. An empty block next to a merged one could hide an answer. Write the fields out in full.
 - **A declaration that uses a YAML anchor or alias (`&name`, `*name`) is refused** with exit code 2, and the error names the line. An alias named like an answer, such as `*true`, could stand for the opposite. Write the fields out in full, and put quotes around text that starts with `&` or `*`.
+- **A declaration with a character that changes the order text is shown in** (U+202A to U+202E, U+2066 to U+2069) **is refused** with exit code 2 and the line.
+- A name, purpose or description made only of characters that show nothing, such as U+3164 or U+2800, counts as blank.
+- The Markdown export no longer mentions GitHub users or links issues when a text holds `@name`, `#1` or `GH-1`.
+- With `COLUMNS=0`, or another width no terminal has, the default width is used. Nothing was printed before.
 - The GitHub Action accepts a `ruleset` path with spaces, and an input value can no longer add options to the command.
 - The GitHub Action no longer imports Python files from the repository it screens.
 - **A declaration is refused when its YAML shows one thing and says another,** with exit code 2 and the line: a value that runs over lines not indented under its key, a value inside braces that is not on the line of its key, a line break other than LF or CRLF, a key that is a block or a list, a `!!binary` value, a `!!null` tag on text, or a type tag on a block or a list. Each could hide an answer.
@@ -80,6 +91,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`litmus use-ruleset` now takes effect.** `screen`, `portfolio`, `ruleset-info` and `--version` all use the same order: `--ruleset`, then the saved selection, then the bundled ruleset. Up to 1.2.1 only `--version` read the saved selection. A selection you saved with an earlier version takes effect when you upgrade; run `litmus use-ruleset --reset` to remove it.
 - A saved ruleset that is missing or not valid stops the command with exit code 2 and names `litmus use-ruleset --reset`. `--version` used to fall back to the bundled ruleset without saying so.
 - **A rule that cannot be evaluated is an error, never "did not fire".** Every rule expression is parsed and tried when a ruleset loads, so `verify-ruleset`, `use-ruleset`, `ruleset-info`, `diff-ruleset` and `--ruleset` all refuse a broken ruleset with exit code 2 and name the rule. Earlier versions skipped the rule, and its point could come back clear.
+- A rule that compares an `influence` or `scope` answer with `true` or `false` is refused when the ruleset loads. The answers are text, so the rule could never fire.
 - `contains()` and `starts_with()` are false when an optional text field is empty. Earlier versions treated this as an evaluation error.
 
 ### Documentation
