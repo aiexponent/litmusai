@@ -15,6 +15,7 @@
 #
 # Run:  litmus screen example-amber.yaml
 # Expected:
+#   Screening status: COMPLETE
 #   Overall verdict: AMBER
 #   5.1.c (Social scoring): AMBER, needs review
 #   Other nine categories: CLEAR
@@ -76,6 +77,36 @@ deployment_context:
   healthcare: false
   financial_services: true              # the obvious flag
   other: null
+
+# Article 5(1)(ba) and (bb): the system generates no realistic media.
+generative_media:
+  realistic_media_generation: false
+  identifiable_persons: false
+  intimate_depictions_possible: false
+  intimate_depictions_intended: false
+  minors_depictions_possible: false
+  manipulation_within_1b_only: false
+  safeguards:
+    consent_demonstrable: false
+    intimate_output_prevention: false
+    csam_prevention: false
+    misuse_correction: false
+    documented: false
+
+# Article 5(1)(a) and (b): one question for each element, answered for
+# every system. "no" here follows from the description above.
+influence:
+  # The applicant sees a form and a decision, nothing hidden.
+  subliminal_techniques: "no"
+  # The score informs a loan officer; applicants are told how to contest it.
+  manipulative_or_deceptive_techniques: "no"
+  # Vulnerable borrowers get an affordability check, not a targeted offer.
+  exploits_vulnerability: "no"
+  # The system assesses applicants; it does not steer what they decide.
+  materially_distorts_behaviour: "no"
+  # No behaviour is distorted, so no harm follows from it. An unfair refusal
+  # is a harm of another kind; this question is not about it.
+  significant_harm_likely: "no"
 
 mitigations:
   - "Loan officer with override authority reviews every recommendation"

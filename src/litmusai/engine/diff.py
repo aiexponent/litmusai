@@ -21,6 +21,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from litmusai.models.ruleset import Rule, Ruleset
+from litmusai.wording import readable_name
 
 # Fields on Rule that are content-bearing (changes here count as a real
 # rule modification). Identity field `id` is matched on, not compared.
@@ -111,8 +112,8 @@ def _compare_metadata(old: Ruleset, new: Ruleset) -> list[MetadataChange]:
             MetadataChange(field="effective_date", old=old.effective_date, new=new.effective_date),
         )
     # Signature presence transition is the most important regulatory signal.
-    old_sig_status = "signed" if old.signature else "unsigned"
-    new_sig_status = "signed" if new.signature else "unsigned"
+    old_sig_status = "declared" if old.signature else "unsigned"
+    new_sig_status = "declared" if new.signature else "unsigned"
     if old_sig_status != new_sig_status:
         changes.append(
             MetadataChange(field="signature_status", old=old_sig_status, new=new_sig_status),
@@ -121,8 +122,8 @@ def _compare_metadata(old: Ruleset, new: Ruleset) -> list[MetadataChange]:
         changes.append(
             MetadataChange(
                 field="signature_signer",
-                old=old.signature.signer_name,
-                new=new.signature.signer_name,
+                old=f"{readable_name(old.signature.signer_name)} (declared)",
+                new=f"{readable_name(new.signature.signer_name)} (declared)",
             ),
         )
     return changes

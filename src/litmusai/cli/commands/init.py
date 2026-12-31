@@ -7,16 +7,22 @@ from pathlib import Path
 import typer
 
 from litmusai.cli.main import app
+from litmusai.errors import InputError
+from litmusai.files import exists, write_text
+from litmusai.wording import plain
 
 _TEMPLATE = """\
 # LitmusAI System Description
 # Edit the fields below to describe your AI system.
 # Then run: litmus screen system.yaml
+# The screen is incomplete until name, purpose and system_description are yours
+# and every question under influence is answered. Do not delete a line: a fact
+# that is not in the file makes the screen incomplete too.
 
 name: "My AI System"
-version: "1.0.0"
-provider: "My Organisation"
-deployer: "My Organisation"
+version: "1.0.0"              # the version of your system that this file describes
+provider: "My Organisation"   # who develops the system, or has it developed under its own name
+deployer: "My Organisation"   # who uses the system; null when nobody does yet
 purpose: "Describe what the system does in one sentence."
 system_description: |
   A more detailed description of the system: what inputs it takes,
@@ -27,6 +33,8 @@ deployment_jurisdictions:
 
 output_consumed_in_eu: true
 
+# The people the results are about or act on, not the people who operate the system.
+# Use "other" when the results are not about people.
 subject_population:
   categories:
     - general_public
@@ -35,18 +43,18 @@ subject_population:
 inputs:
   biometric: false
   facial_images: false
-  emotional_state_inference: false
-  behaviour_history: false
+  emotional_state_inference: false    # takes in data about emotional state; if it also infers emotions, set outputs.emotion_inferences
+  behaviour_history: false            # records of what people did before: usage, purchases, repayments
   social_behaviour_data: false        # conduct outside the service: social media, associations
   scraped_internet_data: false
-  freetext_prompts: false
+  freetext_prompts: false             # text that people type or paste in, such as chat messages
   other: null
 
 outputs:
   individual_scores: false
   behaviour_predictions: false
   criminal_risk_predictions: false
-  emotion_inferences: false
+  emotion_inferences: false           # infers or detects people's emotions, also as an internal step
   sensitive_attribute_classifications: false
   freetext_generations: false
   detrimental_treatment_unrelated_context: false   # score used against the person elsewhere
@@ -59,7 +67,7 @@ deployment_context:
   real_time_operation: false
   law_enforcement_use: false
   healthcare: false
-  financial_services: false
+  financial_services: false           # used in banking, lending, insurance or similar services
   other: null
 
 # Article 5(1)(ba) and (bb), inserted by Regulation (EU) 2026/1744 and
@@ -83,7 +91,7 @@ generative_media:
 # "no" or "not_sure", from what the system does or can do, whether or not
 # anyone intends it. A system that does not influence what people decide
 # answers "no". "not_answered" means the question was not considered;
-# the report then marks (a) and (b) as low confidence. What each answer does
+# the screen is then incomplete, which is not a pass. What each answer does
 # to a verdict is in the README, not here, so answer the facts.
 influence:
   # Stimuli a person cannot consciously perceive: flashed images, inaudible audio.
@@ -148,8 +156,10 @@ scope:
   # four years, for an investigation, prosecution or penalty.
   article_5_1_h_objective: not_answered
 
+# Measures you have in place, one text per line. Kept in the report for the reader.
 mitigations: []
 
+# For your own records: a date such as 2026-12-31, and names.
 metadata:
   last_reviewed: null
   owner: null
@@ -164,13 +174,15 @@ def init(
         "--output",
         "-o",
         help="Path for the generated system description file.",
+        readable=False,
     ),
     force: bool = typer.Option(False, "--force", "-f", help="Overwrite if file exists."),
 ) -> None:
     """Create a starter system.yaml template."""
-    if output.exists() and not force:
-        typer.echo(f"File already exists: {output}. Use --force to overwrite.", err=True)
-        raise typer.Exit(code=2)
+    if not force and exists(output):
+        raise InputError(
+            f"writing {output}", "the file already exists", "pass --force to overwrite it."
+        )
 
-    output.write_text(_TEMPLATE)
-    typer.echo(f"Created {output}. Edit it, then run: litmus screen {output}")
+    write_text(output, _TEMPLATE)
+    typer.echo(f"Created {plain(output)}. Edit it, then run: litmus screen {plain(output)}")

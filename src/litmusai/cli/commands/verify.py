@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 import typer
-import yaml
 
 from litmusai.cli.main import app
+from litmusai.declarations import load_declaration
 from litmusai.engine.hashing import sha256_hash
+from litmusai.errors import ExitCode
 from litmusai.models.system import GenerativeMedia, Influence, Scope, SystemDescription
+from litmusai.reports import load_report
+from litmusai.status import status_sentence
+from litmusai.wording import plain
 
 # Declaration fields each report version never covered. A report hashed the
 # system as its writer knew it, so verifying an older report against its
@@ -64,59 +67,53 @@ def _hashable_view(system: SystemDescription, report_version: str) -> dict[str, 
     return dump
 
 
+_MISMATCH = "MISMATCH: the declared input does not match the hash in the report."
+
+
 @app.command()
 def verify(
-    report_path: Path = typer.Argument(..., help="Path to a LitmusAI JSON report."),
-    system_path: Path = typer.Argument(
-        None, help="Path to the original system.yaml (optional; uses embedded system if omitted)."
+    report_path: Path = typer.Argument(..., help="Path to a LitmusAI JSON report.", readable=False),
+    system_path: Path | None = typer.Argument(
+        None,
+        help="Path to the original system.yaml (optional; uses embedded system if omitted).",
+        readable=False,
     ),
 ) -> None:
-    """Verify a screening report's input hash has not been tampered with."""
-    try:
-        report_data = json.loads(report_path.read_text())
-    except Exception as exc:
-        typer.echo(f"Error reading report: {exc}", err=True)
-        raise typer.Exit(code=2) from exc
+    """Check the declared input against the hash in the report.
 
-    stored_hash = report_data.get("input_hash_sha256", "")
-    report_version = str(report_data.get("report_version", "1.0"))
+    Does not cover the verdict or the ruleset.
+    """
+    loaded = load_report(report_path)
+    stored_hash = loaded.report.input_hash_sha256
+    report_version = loaded.report.report_version
 
     if system_path:
         # Hash the validated declaration, exactly as `litmus screen` does, so a
         # file that leaves optional fields at their defaults verifies. Hashing
         # the raw YAML made every file without the generative_media block read
-        # as tampered from 1.1.0 (fixed in 1.1.1). Any read, parse or
-        # validation failure (missing file, bad bytes, a date that does not
-        # exist, a schema error) exits 2: the file could not be checked.
-        try:
-            raw = yaml.safe_load(system_path.read_text(encoding="utf-8"))
-            system = SystemDescription.model_validate(raw)
-        except Exception as exc:
-            typer.echo(f"Error reading {system_path}: {exc}", err=True)
-            raise typer.Exit(code=2) from exc
+        # as changed from 1.1.0 (fixed in 1.1.1).
+        system = load_declaration(system_path).system
         view = _hashable_view(system, report_version)
         if view is None:
-            typer.echo("TAMPERED: input hash does not match.", err=True)
+            typer.echo(_MISMATCH, err=True)
             typer.echo(
                 f"  The report (version {report_version}) was written before some "
-                f"fields of {system_path} existed (generative_media and the Article "
+                f"fields of {plain(system_path)} existed (generative_media and the Article "
                 f"5(1)(c) fields in 1.1; influence and scope in 1.2), and the file now "
                 f"declares them. Screen the file again.",
                 err=True,
             )
-            raise typer.Exit(code=3)
+            raise typer.Exit(code=ExitCode.HASH_MISMATCH)
         computed_hash = sha256_hash(view)
     else:
-        system_data = report_data.get("system")
-        if not system_data:
-            typer.echo("No system data in report and no system_path provided.", err=True)
-            raise typer.Exit(code=2)
-        computed_hash = sha256_hash(system_data)
+        computed_hash = sha256_hash(loaded.data["system"])
 
     if computed_hash == stored_hash:
-        typer.echo("VERIFIED: input hash matches.")
-        raise typer.Exit(code=0)
-    typer.echo("TAMPERED: input hash does not match.", err=True)
+        typer.echo("VERIFIED: input hash matches. This covers the declared input only.")
+        if loaded.report.summary.screening_status is not None:
+            typer.echo(status_sentence(loaded.report))
+        raise typer.Exit(code=ExitCode.OK)
+    typer.echo(_MISMATCH, err=True)
     typer.echo(f"  Stored:   {stored_hash}", err=True)
     typer.echo(f"  Computed: {computed_hash}", err=True)
-    raise typer.Exit(code=3)
+    raise typer.Exit(code=ExitCode.HASH_MISMATCH)

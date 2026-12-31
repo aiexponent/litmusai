@@ -5,6 +5,130 @@ All notable changes to LitmusAI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-31
+
+> **LitmusAI 1.3.0 ships with reference ruleset `ruleset-2024-1689-v1.2`, unchanged (UNREVIEWED: internal panel authored, no external lawyer review). Apache 2.0, AS IS.** This release addresses findings L01 to L12 of an independent review of 1.2.1, and five more that we track as L14 to L18. L13, a user study and an accuracy test on cases labelled by counsel, is not part of it. From a declaration file under --fail-on red or amber, exit code 0 now means a complete screen that did not meet the threshold. Several changes break existing pipelines: read the migration section of `docs/release-notes-v1.3.0.md` before you upgrade. Verdicts are the same as 1.2.1 on all 175 verification cases.
+
+### Added
+
+- `litmus --debug <command>` prints the Python traceback with an error. The exit code does not change.
+- `litmus use-ruleset --reset` removes the saved ruleset, so the bundled one is used again.
+- Every run of `screen` and `portfolio` prints the ruleset and where it came from: `--ruleset`, the saved selection or the package. With `--quiet` that line goes to stderr. `--version` and `ruleset-info` print it too.
+- **Report version 1.3.** Every report says whether the screen is complete.
+  - `summary.screening_status` is `complete`, `incomplete` or `preview`, and `open_questions` lists what is still open and why it matters.
+  - A screen is incomplete when a fact is not in the file, when an `influence` question is not answered (`not_sure` is an answer), when `name`, `purpose` or `system_description` is blank or still has the `litmus init` text, or when the ruleset has no rules for one of the ten points. This does not depend on the ruleset in use. Unanswered `scope` questions are listed and do not count.
+  - `summary.not_screened` names the points the ruleset has no rules for. The terminal, `debug` and Markdown show `NOT SCREENED` for them. In JSON their `verdict` is still `clear`.
+  - Amber and red points carry `declared_facts` and `declaration_line`. The report carries `declaration_path` and the ruleset's `source` and `path`, always relative or a file name.
+  - Read a 1.3 report with 1.3.0. Version 1.2.1 opens one but does not show its screening status.
+- **Exit code 4:** the screen is incomplete. See Changed.
+- A JSON schema for the portfolio report, `portfolio-report.schema.json`, is in the package.
+
+- `litmus export --source-path` gives the declaration that SARIF results point at, for previews and for reports from before 1.3.
+
+- The GitHub Action has the outputs `screening-status`, `exit-code` and `ruleset-source`, and an input `package`, for LitmusAI's own tests.
+
+### Changed
+
+- **The GitHub Action installs `litmus-screener==1.3.0`,** its own release, instead of the latest one, and prints `litmus --version`.
+- **A workflow pinned to an Action tag before v1.3.0 gets 1.3.0 without a change on your side.** Each of those eight tags installs the latest `litmus-screener`, so on a fresh runner the workflow runs 1.3.0 from the moment it is on PyPI, exit code 4 for an incomplete screen included. Pin the Action to `@v1.3.0` and complete the declaration.
+- **Under `fail-on: red` and `amber` the GitHub Action fails unless the screening status is `complete`.** Under `none` it passes with a warning.
+- The GitHub Action fails when no report is written, and when `output-format` is not `json` or `sarif`. Any other value used to mean `json`.
+- The release workflow checks the tag against the package version and `main`, gives write permissions to two jobs only and pins actions by commit.
+- **SARIF results have a location and are for amber and red points only.**
+  - Every result of a declaration screened with 1.3.0 has a file and a line. A preview, or a report from before 1.3, has no location unless you pass --source-path. The file is named relative to the repository, so code scanning can show the result on a pull request.
+  - Clear points are no longer results. Their verdicts are in the run property `category_verdicts`, next to `screening_status` and `not_screened`.
+  - A screen that is not complete adds one warning, `litmusai/screening-status`, that names what is missing. Previews and reports from before 1.3 get it too.
+- **The Markdown export shows the evidence.** The screening status, the verdict, the ruleset and where it came from are at the top, then what is still open. Every amber or red point has a section with its rationale, rules, citations, declared facts, open questions and next steps. Text from a declaration or a ruleset prints as written and cannot add a line, a heading or a table row. The layout is new, so a script that reads the Markdown may need a change.
+- **`litmus portfolio` accounts for every file and exits 2 when one cannot be screened.** It used to exit 0 and leave the file out of the JSON. A YAML file in the folder that is not a declaration counts as a file that cannot be screened, and so does a link whose target is gone.
+  - `--output` writes an object, no longer an array: `portfolio_version`, the `ruleset` used, `counts`, and one entry in `files` for every file, with its `path`, a `status` of `screened` or `error`, and the `report` or the `error`. Read `.files[].report` where you read `.[]`. The schema is in the package as `portfolio-report.schema.json`.
+  - The table has a Status column, and the totals follow it. Files are in order of name.
+  - The help text says that subfolders are not scanned and that the command applies no threshold.
+- **`litmus screen` exits 4 when the screen is incomplete** and `--fail-on` is `red` (the default) or `amber`, unless the threshold is met, which still exits 1. From a declaration file under `--fail-on red` or `amber`, exit code 0 now means a complete screen that did not meet the threshold. `--fail-on none` still exits 0. Pipelines that passed with unanswered `influence` questions will now fail: answer all five questions. `not_sure` counts as an answer.
+- **A fact that is not in the file makes the screen incomplete.** Every field under `inputs`, `outputs`, `deployment_context` and `generative_media` needs a value in the file. Releases 1.0.0 to 1.2.1 read a missing fact as `false` and did not say so, so deleting the line that made a system red gave CLEAR.
+  - The terminal, `--quiet`, Markdown, SARIF and `open_questions` in the JSON report name each missing fact. A whole missing block is one line, except in the JSON.
+  - A missing fact is never listed under `declared_facts`. A clear point that rests on one has `low` confidence. Verdicts and input hashes do not change.
+  - A file written before 1.1.0 lacks `generative_media`, `inputs.social_behaviour_data` and `outputs.detrimental_treatment_unrelated_context`, and exits 4 until you add them. Set each one to what is true. The migration notes have the lines to add.
+- **`--fail-on` accepts `red`, `amber` or `none`, in any letter case, and refuses anything else** with exit code 2. A typing error used to switch the gate off.
+- **`litmus screen` takes exactly one input.** A file together with `--describe`, neither of them, or a blank description exits 2. The file used to be ignored when both were given.
+- The six files in `examples/` answer the `influence` questions and give every fact, so each is a complete screen. Their verdicts are the same.
+- The `litmus init` template says what the screen needs to be complete, and explains more of its fields. A system that infers emotions sets `outputs.emotion_inferences`.
+- When the threshold is met, the GitHub Action says so in the log, before anything about the screening status.
+- With `--quiet`, a screen that is not complete prints its status on stderr.
+- When `litmus screen`, `litmus export` or `litmus portfolio` fails, the error says that no report was written, and whether a file from an earlier run is at the `--output` path.
+- **Every failure is one line that says what is wrong and how to fix it, with exit code 2.** A missing output folder or an invalid ruleset used to print a Python traceback and exit 1, the code for "threshold met". An unexpected internal error also exits 2.
+- Files are read and written as UTF-8 on every platform. On Windows, earlier versions used the system code page.
+- The lowest supported typer version is 0.18.0 (was 0.12). Installing 1.3.0 upgrades an older typer.
+
+- **A signature block is reported as declared, not verified.** LitmusAI checks only that the block is well formed.
+  - `signature_status` in a report is `declared` (was `verified`), and the label says "review declared, identity unverified".
+  - `litmus --version` prints `ruleset_legal_status: REVIEW DECLARED` (was `REVIEWED`).
+  - `litmus diff-ruleset` reports `declared` (was `signed`) and marks a signer as `(declared)`.
+  - `use-ruleset`, `verify-ruleset` and `ruleset-info` use the same wording.
+  - Reports written by 1.0.0 to 1.2.1 still load. Markdown and SARIF exports of them carry the new label.
+- `verify`, `debug` and `export` check that the file is a report of version 1.0 to 1.3 whose parts agree. Anything else exits 2 and writes nothing. Reports without a `report_version` are no longer accepted; every released version wrote one.
+- **`litmus screen --describe` is labelled a preview.** The terminal says PREVIEW and lists the facts inferred from the text, and the report has `screening_status` "preview" and `inferred_facts`. What it infers has not changed: it matches English keywords and does not understand denials, and the help text now says so.
+- `litmus screen` prints the screening status above the results, with the questions that are still open. The verdict and the sentence that belongs to it follow the table.
+- `litmus screen`, `litmus debug`, the Markdown export and the portfolio table never show a bare `CLEAR` for a screen that is not complete. Reports from before 1.3 are marked "completeness not recorded".
+- The wording of two report fields changed: the rationale of a clear point says "on the declared facts", or that not all of its questions are answered, and the penalty names the lower limit for SMEs (Art. 99(6)).
+- `litmus verify` says that the check covers the declared input only. A difference is reported as `MISMATCH` (was `TAMPERED`), because an edited declaration or the wrong file gives it too. The exit code is still 3.
+- `litmus diff-ruleset --help` gives the exit codes. Its JSON output escapes every character outside ASCII.
+- A declaration larger than 1 MB, or a ruleset or report larger than 10 MB, is refused with exit code 2.
+- Text taken from a file, such as a signer or system name, prints as written and on one line.
+
+### Fixed
+
+- **With an old typer beside a new click, no screen ran and the exit code was 0 (L17).** With typer 0.12 and click 8.3 or later, both allowed by releases 1.0.0 to 1.2.1, `litmus screen` printed the version and exited `0`, whatever the file said. A missing file and a mistyped `--fail-on` did the same. 1.3.0 needs typer 0.18.0 or newer, which works with every click version it allows today, and stops with an error if it finds an older typer. A default install gets a newer typer and was not affected.
+- **A shell completion variable no longer skips the screen (L18).** With typer 0.25 or older and `_LITMUS_COMPLETE` set to a completion value, `litmus screen` printed completion text and exited `0`. All eight earlier releases do this. The variable is now ignored, and the command runs as usual.
+- LitmusAI stops with exit code 2 when it cannot read the version of the installed typer.
+- `litmus` without a command exits 2 with every supported click version, and so does a path in the place of the command, such as `litmus ./system.yaml`. With click 8.1 both could print the help and exit 0.
+- **A declaration that repeats a key is refused** with exit code 2, and the error names the key and the line. Earlier versions kept the last of the two and said nothing, so a second `outputs:` block could hide an answer.
+- **A declaration that uses a YAML merge key (`<<`) is refused** with exit code 2, and the error names the line. An empty block next to a merged one could hide an answer. Write the fields out in full.
+- **A declaration that uses a YAML anchor or alias (`&name`, `*name`) is refused** with exit code 2, and the error names the line. An alias named like an answer, such as `*true`, could stand for the opposite. Write the fields out in full, and put quotes around text that starts with `&` or `*`.
+- **A declaration with a character that changes the order text is shown in** (U+202A to U+202E, U+2066 to U+2069) **is refused** with exit code 2 and the line.
+- A name, purpose or description made only of characters that show nothing, such as U+3164 or U+2800, counts as blank.
+- The Markdown export no longer mentions GitHub users or links issues when a text holds `@name`, `#1` or `GH-1`.
+- With `COLUMNS=0`, or another width no terminal has, the default width is used. Nothing was printed before.
+- The GitHub Action accepts a `ruleset` path with spaces, and an input value can no longer add options to the command.
+- The GitHub Action no longer imports Python files from the repository it screens.
+- **A declaration is refused when its YAML shows one thing and says another,** with exit code 2 and the line: a value that runs over lines not indented under its key, a value inside braces that is not on the line of its key, a line break other than LF or CRLF, a key that is a block or a list, a `!!binary` value, a `!!null` tag on text, or a type tag on a block or a list. Each could hide an answer.
+- **A ruleset that repeats a JSON key is refused** with exit code 2, and the error names the key and the rule. Earlier versions kept the last of the two, so a second `expression` could switch a rule off.
+- A custom ruleset without a signature block is labelled "custom ruleset, no signature block". Earlier versions said it was authored by the AiExponent panel.
+- **`litmus use-ruleset` now takes effect.** `screen`, `portfolio`, `ruleset-info` and `--version` all use the same order: `--ruleset`, then the saved selection, then the bundled ruleset. Up to 1.2.1 only `--version` read the saved selection. A selection you saved with an earlier version takes effect when you upgrade; run `litmus use-ruleset --reset` to remove it.
+- A saved ruleset that is missing or not valid stops the command with exit code 2 and names `litmus use-ruleset --reset`. `--version` used to fall back to the bundled ruleset without saying so.
+- **A rule that cannot be evaluated is an error, never "did not fire".** Every rule expression is parsed and tried when a ruleset loads, so `verify-ruleset`, `use-ruleset`, `ruleset-info`, `diff-ruleset` and `--ruleset` all refuse a broken ruleset with exit code 2 and name the rule. Earlier versions skipped the rule, and its point could come back clear.
+- A rule that compares an `influence` or `scope` answer with `true` or `false` is refused when the ruleset loads. The answers are text, so `==` was never true and `!=` was always true. Compare them with text, such as `"yes"`.
+- `contains()` and `starts_with()` are false when an optional text field is empty. Earlier versions treated this as an evaluation error.
+
+### Documentation
+
+- The README quick start goes from install to a complete screen and shows an incomplete one on the way. Its output is that of 1.3.0. It no longer screens the untouched `litmus init` starter as if that were a result. The terminal image, which showed output no release printed, is gone.
+- The exit code table has all five codes and the four cases in which exit 0 means less, in the README, `docs/ci-integration.md` and the Action's README. The row for exit 0 says that it means a complete screen only from a file under `--fail-on red` or `amber`.
+- The README gives both quick-screen figures from the 175-case test: 27 of the 51 expected prohibitions came back clear on the point tested, and in 22 of those 27 the overall verdict was clear too.
+- The README says that 172 of the 175 test declarations leave an `influence` question unanswered, so 1.3.0 reports them as incomplete.
+- Two statements about the Regulation are corrected. The prohibitions in Article 5 have applied since 2 February 2025, and the penalty rules since 2 August 2025. The fine is up to EUR 35 000 000 or, for an undertaking, up to 7% of total worldwide annual turnover, whichever is higher, and for SMEs whichever is lower (Art. 99(3) and 99(6)).
+- `docs/ruleset-authoring.md` says that a ruleset needs rules for all ten points, and that a rule which can never give red or amber still counts as covering its point. It also says that `influence` and `scope` answers are text, and that a file without the `generative_media` block is incomplete.
+- The README's comparison table of costs and turnaround times is gone. Its figures had no source. Four plain statements replace it.
+- The README no longer promises a result "in under 60 seconds" with "concrete remediation advice". A screen takes seconds once the declaration is filled in, and the next steps for an amber or red point end with legal review.
+- The README's architecture diagram no longer names a pre-commit hook or GitLab. Neither ships.
+- The README and `docs/article-5-coverage.md` name the field that point (f) reads, `outputs.emotion_inferences`.
+- The quick start says what to put in `version`, `provider`, `deployer` and `subject_population`, and its example sets `workplace: true` and the subject `other`, as the template comments ask.
+- The workflow in the README is the one in `docs/ci-integration.md`: the same trigger, permissions and file name, with `persist-credentials: false` on the checkout step. The SARIF workflow, with its upload step, is in the guide.
+- The CI command for other pipelines uses `--fail-on amber`. With `--fail-on red` and `--quiet`, an AMBER verdict left a green job and a silent log.
+- The README says what `litmus verify` does not cover, which missing lines give exit 4, which give exit 2 and which are optional, and that the Action passes an incomplete screen with a warning under `fail-on: none`.
+- The migration notes give the lines to add to a file written before 1.1.0, an `influence` block for a file written before 1.2.0, and a loop that lists the incomplete files in a folder.
+
+### Known limits
+
+- The quick screen (`--describe`) infers what it did in 1.2.1. It is labelled a preview, and it still misses systems described in words its keyword list does not hold.
+- `not_sure` counts as an answer, so a screen can be complete and AMBER, and exit 0 under the default `--fail-on red`.
+- Text inside a text field, such as `other: "dashboard, emotion_inferences: true"`, is a note. It is not read as an answer.
+- A signature block in a custom ruleset is not checked.
+- A custom rule that can never give red or amber still counts as covering its point.
+- Point (f) reads `outputs.emotion_inferences` only. A file that sets `inputs.emotional_state_inference` and leaves `outputs.emotion_inferences` at `false` comes back clear on point (f).
+- `litmus export` and `litmus debug` print the point label that a report file holds. `litmus verify` covers the declared input only, so it does not notice a label that someone changed.
+- `litmus verify` compares the declared input with the hash in the report. A file with a fact line deleted can have the same hash as the full file, and the status it prints is the one stored in the report.
+- Accuracy on systems outside the 175 test cases has not been measured.
+
 ## [1.2.1] - 2026-11-03
 
 > Wording only. Rules, ruleset `ruleset-2024-1689-v1.2`, verdicts and report schema are those of 1.2.0.

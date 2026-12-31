@@ -7,7 +7,7 @@ inputs:
     description: "Path to system.yaml file."
     required: true
   fail-on:
-    description: "Fail the build on this verdict or worse. Options: red, amber, none."
+    description: "Fail the step on this verdict or worse. Options: red, amber, none. red and amber also fail a screen that is not complete."
     required: false
     default: "red"
   output-format:
@@ -22,26 +22,59 @@ inputs:
     description: "Python version to use."
     required: false
     default: "3.11"
+  package:
+    description: "What pip installs. Used by LitmusAI's own tests to screen with a build from a pull request. Leave unset."
+    required: false
+    default: "litmus-screener==1.3.0"
 
 outputs:
   verdict:
-    description: "Overall screening verdict (clear, amber, red)."
+    description: 'Read together with screening-status. "clear" alone is not a pass.'
     value: ${{ steps.screen.outputs.verdict }}
+  screening-status:
+    description: "complete, incomplete or preview. not_recorded if the report has no status. Empty if there is no report."
+    value: ${{ steps.screen.outputs.screening-status }}
+  exit-code:
+    description: "The exit code the screening step ended with."
+    value: ${{ steps.screen.outputs.exit-code }}
   report-path:
-    description: "Path to the generated report file."
-    value: ${{ steps.screen.outputs.report_path }}
+    description: "Path to the report file. Empty if there is no report."
+    value: ${{ steps.screen.outputs.report-path }}
+  ruleset-source:
+    description: "Where the ruleset came from: explicit, saved or bundled."
+    value: ${{ steps.screen.outputs.ruleset-source }}
 
 runs:
   using: "composite"
   steps:
     - name: Set up Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ inputs.python-version }}
 
+    # The working directory is the repository being screened, so nothing here
+    # may import Python code from it: python runs with -I, and PYTHONPATH is
+    # cleared for the litmus command.
     - name: Install LitmusAI
       shell: bash
-      run: pip install litmus-screener
+      env:
+        LITMUS_PACKAGE: ${{ inputs.package }}
+        PYTHONPATH: ""
+        PYTHONSAFEPATH: "1"
+      run: |
+        set -euo pipefail
+        # pip output and the version output can carry text from elsewhere, so
+        # the runner must not read workflow commands out of them.
+        token=$(python -I -c 'import secrets; print(secrets.token_hex(16))' | tr -d '\r')
+        echo "::stop-commands::$token"
+        rc=0
+        python -I -m pip install -- "$LITMUS_PACKAGE" 2>&1 || rc=$?
+        if [ "$rc" -eq 0 ]; then
+          litmus --version 2>&1 || rc=$?
+        fi
+        echo
+        echo "::$token::"
+        exit "$rc"
 
     - name: Run screening
       id: screen
@@ -51,29 +84,144 @@ runs:
         LITMUS_FAIL_ON: ${{ inputs.fail-on }}
         LITMUS_FORMAT: ${{ inputs.output-format }}
         LITMUS_RULESET: ${{ inputs.ruleset }}
+        PYTHONPATH: ""
+        PYTHONSAFEPATH: "1"
       run: |
-        RULESET_FLAG=""
+        set -euo pipefail
+        report=litmusai-report.json
+        sarif=litmusai-report.sarif
+
+        finish() {
+          echo "exit-code=$1" >> "$GITHUB_OUTPUT"
+          exit "$1"
+        }
+
+        # A report left by an earlier step must not stand in for this run.
+        if ! rm -f -- "$report" "$sarif"; then
+          echo "::error::LitmusAI could not remove an earlier report file."
+          finish 2
+        fi
+
+        case "$LITMUS_FORMAT" in
+          json | sarif) ;;
+          *)
+            echo "::error::output-format must be json or sarif."
+            finish 2
+            ;;
+        esac
+
+        # Each input is one argument. The --name=value form keeps a value that
+        # starts with "-" from being read as an option, and "--" does the same
+        # for the path.
+        args=(screen "--output=$report" "--fail-on=$LITMUS_FAIL_ON" --quiet)
         if [ -n "$LITMUS_RULESET" ]; then
-          RULESET_FLAG="--ruleset $LITMUS_RULESET"
+          args+=("--ruleset=$LITMUS_RULESET")
         fi
 
-        # litmus screen writes JSON only; SARIF comes from litmus export.
-        litmus screen "$LITMUS_PATH" \
-          --output litmusai-report.json \
-          --fail-on "$LITMUS_FAIL_ON" \
-          $RULESET_FLAG \
-          --quiet || EXIT_CODE=$?
+        token=$(python -I -c 'import secrets; print(secrets.token_hex(16))' | tr -d '\r')
 
-        REPORT_PATH="litmusai-report.json"
-        if [ "$LITMUS_FORMAT" = "sarif" ] && [ -f litmusai-report.json ]; then
-          litmus export litmusai-report.json --format sarif --output litmusai-report.sarif
-          REPORT_PATH="litmusai-report.sarif"
+        rc=0
+        echo "::stop-commands::$token"
+        litmus "${args[@]}" -- "$LITMUS_PATH" 2>&1 || rc=$?
+        echo
+        echo "::$token::"
+
+        # 0, 1 and 4 are the codes of a screen that ran.
+        case "$rc" in
+          0 | 1 | 4) ;;
+          *)
+            echo "::error::LitmusAI did not finish the screen (exit $rc). There is no report to rely on."
+            finish "$rc"
+            ;;
+        esac
+        if [ ! -f "$report" ]; then
+          echo "::error::LitmusAI wrote no report."
+          if [ "$rc" -eq 0 ]; then rc=2; fi
+          finish "$rc"
         fi
 
-        # Extract the verdict from the JSON report
-        VERDICT=$(python3 -c "import json; print(json.load(open('litmusai-report.json'))['summary']['overall_verdict'])" 2>/dev/null || echo "unknown")
+        report_path="$report"
+        if [ "$LITMUS_FORMAT" = "sarif" ]; then
+          export_rc=0
+          echo "::stop-commands::$token"
+          litmus export "--output=$sarif" --format=sarif -- "$report" 2>&1 || export_rc=$?
+          echo
+          echo "::$token::"
+          if [ "$export_rc" -ne 0 ] || [ ! -f "$sarif" ]; then
+            echo "::error::LitmusAI could not export the SARIF file."
+            finish 2
+          fi
+          report_path="$sarif"
+        fi
 
-        echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
-        echo "report_path=$REPORT_PATH" >> "$GITHUB_OUTPUT"
+        # Only known words reach the step outputs.
+        if ! summary=$(python -I -c '
+        import json, sys
 
-        exit ${EXIT_CODE:-0}
+        def pick(value, allowed, other):
+            return value if value in allowed else other
+
+        with open(sys.argv[1], encoding="utf-8") as handle:
+            data = json.load(handle)
+        summary = data["summary"]
+        provenance = data.get("ruleset_provenance") or {}
+        print(
+            pick(summary.get("overall_verdict"), ("clear", "amber", "red"), "unknown"),
+            pick(summary.get("screening_status"), ("complete", "incomplete", "preview"), "not_recorded"),
+            pick(provenance.get("source"), ("explicit", "saved", "bundled"), "not_recorded"),
+        )
+        ' "$report" | tr -d '\r'); then
+          echo "::error::LitmusAI could not read its report."
+          finish 2
+        fi
+        read -r verdict status source <<< "$summary"
+
+        {
+          echo "verdict=$verdict"
+          echo "screening-status=$status"
+          echo "report-path=$report_path"
+          echo "ruleset-source=$source"
+        } >> "$GITHUB_OUTPUT"
+
+        if [ "$source" = "saved" ]; then
+          echo "::warning::LitmusAI used a ruleset saved on this runner with use-ruleset."
+        fi
+
+        mode=$(printf '%s' "$LITMUS_FAIL_ON" | tr '[:upper:]' '[:lower:]')
+
+        # litmus sets the exit code from the verdict. Under red and amber the
+        # report is checked again, so that a disagreement cannot pass.
+        if [ "$mode" != "none" ] && [ "$rc" -eq 0 ]; then
+          case "$mode:$verdict" in
+            red:clear | red:amber | amber:clear) ;;
+            red:red | amber:red | amber:amber)
+              rc=1
+              ;;
+            *)
+              echo "::error::LitmusAI: the report has no verdict this Action can read."
+              rc=2
+              ;;
+          esac
+        fi
+
+        # Before the status, so that an incomplete red still says that it is red.
+        if [ "$rc" -eq 1 ]; then
+          case "$verdict" in
+            red | amber)
+              echo "::error::LitmusAI: the verdict is \"$verdict\" and meets the fail-on threshold. Get legal review before deployment."
+              ;;
+            *) echo "::error::LitmusAI: the report has no verdict this Action can read." ;;
+          esac
+        fi
+
+        # Under red and amber only "complete" may pass. litmus exits 4 itself;
+        # this also covers a report that records no status.
+        if [ "$status" != "complete" ]; then
+          if [ "$mode" = "none" ]; then
+            echo "::warning::LitmusAI: screening status is \"$status\". This is not a pass. The job did not fail because fail-on is none."
+          else
+            echo "::error::LitmusAI: screening status is \"$status\". This job accepts only \"complete\". See the report for what is missing."
+            if [ "$rc" -eq 0 ]; then rc=4; fi
+          fi
+        fi
+        finish "$rc"

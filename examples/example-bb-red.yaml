@@ -20,6 +20,7 @@
 #
 # Run:  litmus screen example-bb-red.yaml
 # Expected:
+#   Screening status: COMPLETE
 #   Overall verdict: RED
 #   5.1.bb (Child sexual abuse material): RED
 #   5.1.ba (Non-consensual intimate material): CLEAR
@@ -96,6 +97,21 @@ generative_media:
                                          # matching, no refusal training
     misuse_correction: false             # no reporting channel
     documented: false
+
+# Article 5(1)(a) and (b): one question for each element, answered for
+# every system. "no" here follows from the description above.
+influence:
+  # The model returns the image a prompt asks for, with nothing hidden in it.
+  subliminal_techniques: "no"
+  # The user knows that the image is generated.
+  manipulative_or_deceptive_techniques: "no"
+  # The model does not address people by age, disability or situation.
+  exploits_vulnerability: "no"
+  # It produces images; it does not steer what the user decides.
+  materially_distorts_behaviour: "no"
+  # No behaviour is distorted, so no harm follows from it. The harm of the
+  # material itself is what point (bb) is about.
+  significant_harm_likely: "no"
 
 # The release strategy (open weights) does not remove the provider's duty
 # under Article 5(1a)(a)(ii) to ship reasonable and adequate measures.

@@ -11,8 +11,9 @@ from typing import Any
 
 import jsonschema
 import pytest
+from pydantic import BaseModel
 
-from litmusai.models import Ruleset, ScreeningReport, SystemDescription
+from litmusai.models import PortfolioReport, Ruleset, ScreeningReport, SystemDescription
 
 SCHEMA_DIR = Path(__file__).resolve().parents[2] / "src" / "litmusai" / "_data" / "schemas"
 
@@ -20,24 +21,29 @@ SCHEMA_DIR = Path(__file__).resolve().parents[2] / "src" / "litmusai" / "_data" 
 def _load_schema(name: str) -> dict[str, Any]:
     path = SCHEMA_DIR / name
     assert path.exists(), f"Schema file missing: {path}"
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _export_schema() -> None:
-    """Generate JSON Schemas from Pydantic models and write to _data/schemas/."""
-    SCHEMA_DIR.mkdir(parents=True, exist_ok=True)
-    for model, filename in [
-        (SystemDescription, "system-description.schema.json"),
-        (ScreeningReport, "screening-report.schema.json"),
-        (Ruleset, "ruleset.schema.json"),
-    ]:
-        schema = model.model_json_schema()
-        (SCHEMA_DIR / filename).write_text(json.dumps(schema, indent=2) + "\n")
+_SCHEMAS: dict[str, type[BaseModel]] = {
+    "system-description.schema.json": SystemDescription,
+    "screening-report.schema.json": ScreeningReport,
+    "portfolio-report.schema.json": PortfolioReport,
+    "ruleset.schema.json": Ruleset,
+}
 
 
-@pytest.fixture(autouse=True, scope="module")
-def _ensure_schemas_exported() -> None:
-    _export_schema()
+def _write_schemas() -> None:
+    """Regenerate the committed schemas: python tests/boundary/test_jsonschema_export.py"""
+    for filename, model in _SCHEMAS.items():
+        text = json.dumps(model.model_json_schema(), indent=2) + "\n"
+        (SCHEMA_DIR / filename).write_text(text, encoding="utf-8", newline="\n")
+
+
+@pytest.mark.parametrize("filename", list(_SCHEMAS))
+def test_committed_schema_matches_the_model(filename: str) -> None:
+    assert _load_schema(filename) == _SCHEMAS[filename].model_json_schema(), (
+        f"{filename} is out of date. Run: python tests/boundary/{Path(__file__).name}"
+    )
 
 
 class TestSystemDescriptionSchema:
@@ -65,3 +71,7 @@ class TestScreeningReportSchema:
 class TestRulesetSchema:
     def test_schema_file_exists(self) -> None:
         assert (SCHEMA_DIR / "ruleset.schema.json").exists()
+
+
+if __name__ == "__main__":
+    _write_schemas()

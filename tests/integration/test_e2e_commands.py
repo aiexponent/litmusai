@@ -19,10 +19,13 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 
 from litmusai.categories import ARTICLE_5_CATEGORIES
+from litmusai.models import Influence
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -109,7 +112,7 @@ class TestE2ECommands:
     # ── 1. litmus init ────────────────────────────────────────────────────
 
     def test_init_creates_system_yaml(self, tmp_path: Path) -> None:
-        """litmus init writes a system.yaml that passes screening with clear."""
+        """litmus init writes a system.yaml."""
         out_file = tmp_path / "system.yaml"
         result = _run("init", "--output", str(out_file))
         assert result.returncode == 0, result.stderr
@@ -117,16 +120,17 @@ class TestE2ECommands:
         assert out_file.stat().st_size > 0
 
     def test_init_created_file_screens_clear(self, tmp_path: Path) -> None:
-        """The template produced by litmus init passes screening as clear."""
+        """The untouched template is clear and incomplete, so it does not pass."""
         out_file = tmp_path / "system.yaml"
         _run("init", "--output", str(out_file))
 
         report_file = tmp_path / "report.json"
-        _run("screen", str(out_file), "--output", str(report_file))
-        # returncode may be 0 (clear/amber): template has all false flags
-        assert report_file.exists(), "No report written"
+        result = _run("screen", str(out_file), "--output", str(report_file))
+        assert result.returncode == 4, result.stderr
+        assert "Screening status: INCOMPLETE. This is not a pass." in result.stdout
         report = json.loads(report_file.read_text())
         assert report["summary"]["overall_verdict"] == "clear"
+        assert report["summary"]["screening_status"] == "incomplete"
 
     def test_init_refuses_overwrite_without_force(self, tmp_path: Path) -> None:
         """litmus init exits non-zero if output exists and --force not given."""
@@ -138,10 +142,10 @@ class TestE2ECommands:
     # ── 2. litmus screen <fixture> ────────────────────────────────────────
 
     def test_screen_calculator_gives_clear(self, tmp_path: Path) -> None:
-        """Calculator fixture → overall_verdict: clear."""
+        """Calculator fixture → overall_verdict: clear, influence questions unanswered."""
         report_file = tmp_path / "report.json"
         result = _run("screen", str(_fixture("calculator_clear")), "--output", str(report_file))
-        assert result.returncode == 0, result.stderr
+        assert result.returncode == 4, result.stderr
         report = json.loads(report_file.read_text())
         assert report["summary"]["overall_verdict"] == "clear"
         assert report["summary"]["red_count"] == 0
@@ -183,7 +187,7 @@ class TestE2ECommands:
         assert len(report["categories"]["5.1.b"]["triggered_rules"]) > 0
 
     def test_screen_describe_returns_zero_exit(self) -> None:
-        """--describe always exits 0 when no --fail-on is set."""
+        """An amber --describe preview exits 0 under the default --fail-on red."""
         result = _run(
             "screen",
             "--describe",
@@ -207,10 +211,10 @@ class TestE2ECommands:
     # ── 4. litmus screen <fixture> --output report.json ──────────────────
 
     def test_screen_output_writes_valid_json(self, tmp_path: Path) -> None:
-        """--output flag writes a well-formed JSON report."""
+        """--output flag writes a well-formed JSON report, also when the screen is incomplete."""
         report_file = tmp_path / "report.json"
         result = _run("screen", str(_fixture("calculator_clear")), "--output", str(report_file))
-        assert result.returncode == 0, result.stderr
+        assert result.returncode == 4, result.stderr
         assert report_file.exists()
         report = json.loads(report_file.read_text())
         # Check required top-level keys from ScreeningReport schema
@@ -251,7 +255,9 @@ class TestE2ECommands:
         report_file.write_text(json.dumps(data))
         result = _run("verify", str(report_file))
         assert result.returncode != 0
-        assert "TAMPERED" in result.stderr
+        assert (
+            "MISMATCH: the declared input does not match the hash in the report." in result.stderr
+        )
 
     def test_verify_with_system_path_accepts_defaults(self, tmp_path: Path) -> None:
         """1.1.1: `litmus verify report.json system.yaml` hashes the validated
@@ -273,7 +279,9 @@ class TestE2ECommands:
         changed.write_text(fixture.read_text().replace("SimpleCalc", "OtherCalc"))
         result = _run("verify", str(report_file), str(changed))
         assert result.returncode == 3
-        assert "TAMPERED" in result.stderr
+        assert (
+            "MISMATCH: the declared input does not match the hash in the report." in result.stderr
+        )
 
     def test_verify_with_invalid_system_file_exits_two(self, tmp_path: Path) -> None:
         report_file = tmp_path / "report.json"
@@ -339,7 +347,9 @@ class TestE2ECommands:
         changed.write_text(base + snippet)
         result = _run("verify", str(_REPORT_1_0_1), str(changed))
         assert result.returncode == 3, result.stderr
-        assert "TAMPERED" in result.stderr
+        assert (
+            "MISMATCH: the declared input does not match the hash in the report." in result.stderr
+        )
         assert "written before" in result.stderr
 
     def test_verify_1_0_report_against_changed_source_is_tampered(self, tmp_path: Path) -> None:
@@ -501,21 +511,21 @@ class TestE2ECommands:
         for name in expected_system_names:
             assert name in result.stdout, f"Expected system name {name!r} in portfolio output"
 
-    def test_portfolio_output_writes_json_array(self, tmp_path: Path) -> None:
-        """--output flag on portfolio writes a JSON array of individual reports."""
+    def test_portfolio_output_writes_json_object(self, tmp_path: Path) -> None:
+        """--output flag on portfolio writes an object with one entry per file."""
         out_file = tmp_path / "portfolio.json"
         result = _run("portfolio", str(_PORTFOLIO_DIR), "--output", str(out_file))
         assert result.returncode == 0, result.stderr
         assert out_file.exists()
-        reports = json.loads(out_file.read_text())
-        assert isinstance(reports, list)
-        assert len(reports) == len(_EXPECTED_VERDICTS)
+        portfolio = json.loads(out_file.read_text())
+        assert portfolio["portfolio_version"] == "1.0"
+        assert len(portfolio["files"]) == len(_EXPECTED_VERDICTS)
 
     def test_portfolio_output_contains_expected_verdicts(self, tmp_path: Path) -> None:
         """Portfolio JSON output matches expected verdicts for each fixture."""
         out_file = tmp_path / "portfolio.json"
         _run("portfolio", str(_PORTFOLIO_DIR), "--output", str(out_file))
-        reports = json.loads(out_file.read_text())
+        reports = [file["report"] for file in json.loads(out_file.read_text())["files"]]
         # Build map: system name → verdict
         verdict_map = {r["system"]["name"]: r["summary"]["overall_verdict"] for r in reports}
         # Spot-check a selection of systems
@@ -668,29 +678,25 @@ class TestE2ECommands:
             f"Expected exit 1 for red verdict with --fail-on red, got {result.returncode}"
         )
 
-    def test_fail_on_red_exits_zero_for_clear_fixture(self) -> None:
-        """--fail-on red exits with code 0 when overall verdict is clear."""
-        result = _run(
-            "screen",
-            str(_fixture("calculator_clear")),
-            "--fail-on",
-            "red",
-        )
-        assert result.returncode == 0, (
-            f"Expected exit 0 for clear verdict with --fail-on red, got {result.returncode}"
-        )
+    @pytest.mark.parametrize("name", ["calculator_clear", "loan_scorer_amber"])
+    def test_fail_on_red_exits_four_while_answers_are_missing(self, name: str) -> None:
+        """Below the threshold, but the fixtures leave the influence questions open."""
+        result = _run("screen", str(_fixture(name)), "--fail-on", "red")
+        assert result.returncode == 4, result.stderr
 
-    def test_fail_on_red_exits_zero_for_amber_fixture(self) -> None:
-        """--fail-on red exits with code 0 when overall verdict is amber (not red)."""
-        result = _run(
-            "screen",
-            str(_fixture("loan_scorer_amber")),
-            "--fail-on",
-            "red",
-        )
-        assert result.returncode == 0, (
-            f"Expected exit 0 for amber verdict with --fail-on red, got {result.returncode}"
-        )
+    @pytest.mark.parametrize("name", ["calculator_clear", "loan_scorer_amber"])
+    def test_fail_on_red_exits_zero_once_they_are_answered(
+        self, name: str, tmp_path: Path, minimal_system_dict: dict[str, Any]
+    ) -> None:
+        """--fail-on red exits 0 for a complete screen that is clear or amber."""
+        complete = tmp_path / "complete.yaml"
+        data = yaml.safe_load(_fixture(name).read_text())
+        for block in ("inputs", "outputs", "deployment_context", "generative_media"):
+            data[block] = minimal_system_dict[block] | data.get(block, {})
+        data["influence"] = dict.fromkeys(Influence.model_fields, "no")
+        complete.write_text(yaml.safe_dump(data))
+        result = _run("screen", str(complete), "--fail-on", "red")
+        assert result.returncode == 0, result.stderr
 
     def test_fail_on_amber_exits_one_for_amber_fixture(self) -> None:
         """--fail-on amber exits with code 1 when overall verdict is amber."""

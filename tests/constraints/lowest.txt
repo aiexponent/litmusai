@@ -1,0 +1,12 @@
+# The lowest version of each runtime dependency that pyproject.toml allows.
+# CI installs these and checks the exit codes. Written by hand: change a line
+# here when its floor changes there (tests/unit/test_dependency_floors.py).
+pydantic==2.5.0
+typer==0.18.0
+click==8.1.0
+rich==13.0.0
+pyyaml==6.0
+jsonschema==4.0.0
+jinja2==3.1.0
+# 24.1.0 is the first release in the 24 series.
+structlog==24.1.0

@@ -14,14 +14,16 @@ jobs:
     name: Lint & Type Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
       - run: pip install -e ".[dev]"
-      - run: ruff check src/ tests/
-      - run: ruff format --check src/ tests/
-      - run: mypy --strict src/
+      - name: Check that the version and the Action pin agree
+        run: python .github/scripts/release_guard.py --check-installed
+      - run: ruff check src/ tests/ .github/scripts/
+      - run: ruff format --check src/ tests/ .github/scripts/
+      - run: mypy --strict src/ .github/scripts/release_guard.py
 
   test:
     name: Test (Python ${{ matrix.python-version }}, ${{ matrix.os }})
@@ -32,8 +34,8 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev]"
@@ -52,17 +54,61 @@ jobs:
             -v
       - name: Upload coverage
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
           path: coverage.xml
+
+  dependency-floors:
+    name: Exit codes with ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: the lowest supported versions
+            pins: "."
+            click-for-the-suite: "==8.2.0"
+          - name: the lowest typer and the newest click
+            pins: "^typer=="
+            click-for-the-suite: ">=8.2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # 3.11: the lowest pydantic and PyYAML have no wheels for 3.13.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Select the pins
+        env:
+          PINS: ${{ matrix.pins }}
+        shell: bash  # with pipefail: no pins must fail the job, not install the newest
+        run: grep -v '^#' tests/constraints/lowest.txt | grep "$PINS" | tee "$RUNNER_TEMP/pins.txt"
+      # Without the dev extra, which needs a newer click than the package does.
+      - run: pip install . pytest -c "$RUNNER_TEMP/pins.txt"
+      - run: pip check && pip list
+      - name: Check the exit codes of the installed command
+        run: python -m pytest tests/integration/test_process_exit_codes.py -v
+      # typer.testing needs click 8.2; the dev extra asks for a newer rich and pydantic.
+      - name: Add what the full suite needs
+        env:
+          CLICK: ${{ matrix.click-for-the-suite }}
+        run: |
+          grep -v '^click==' "$RUNNER_TEMP/pins.txt" > "$RUNNER_TEMP/suite.txt" || true
+          pip install pytest-socket hypothesis markdown-it-py "click$CLICK" -c "$RUNNER_TEMP/suite.txt"
+      - run: pip check && pip list
+      # An old typer uses names that a new click calls deprecated. An old pydantic
+      # writes the same JSON schemas in other words; the test job compares them.
+      - name: Run tests (network disabled per NFR-8)
+        run: |
+          python -m pytest tests/ --disable-socket -W ignore::DeprecationWarning \
+            --deselect tests/boundary/test_jsonschema_export.py::test_committed_schema_matches_the_model
 
   license-check:
     name: License Compliance (NFR-9)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
       - run: pip install -e ".[dev]"
@@ -72,16 +118,33 @@ jobs:
     name: GitHub Action on the shipped examples
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - name: Clear example, fail-on red (expect exit 0, verdict clear)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      # Every case screens with a wheel built from this commit. The default pin
+      # names a release that may not be on PyPI yet.
+      - name: Build the candidate wheel
+        id: wheel
+        run: |
+          python -m pip wheel . --no-deps --wheel-dir "$RUNNER_TEMP/candidate"
+          echo "path=$(ls "$RUNNER_TEMP"/candidate/litmus_screener-*.whl)" >> "$GITHUB_OUTPUT"
+      - name: Prepare a ruleset path with spaces
+        run: |
+          mkdir -p "my rules"
+          cp src/litmusai/_data/ruleset/ruleset-2024-1689-v1.2.json "my rules/custom rules.json"
+
+      - name: Clear example, fail-on red (expect exit 0, complete)
         id: clear
         uses: ./.github/actions/litmusai-screen
         with:
+          package: ${{ steps.wheel.outputs.path }}
           path: examples/example-clear.yaml
       - name: Red example, fail-on none, SARIF (expect exit 0, verdict red)
         id: red-none
         uses: ./.github/actions/litmusai-screen
         with:
+          package: ${{ steps.wheel.outputs.path }}
           path: examples/example-red.yaml
           fail-on: none
           output-format: sarif
@@ -90,33 +153,141 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/litmusai-screen
         with:
+          package: ${{ steps.wheel.outputs.path }}
           path: examples/example-red.yaml
       - name: Amber example, fail-on red (expect exit 0, verdict amber)
         id: amber-pass
         uses: ./.github/actions/litmusai-screen
         with:
+          package: ${{ steps.wheel.outputs.path }}
           path: examples/example-amber.yaml
       - name: Amber example, fail-on amber (expect exit 1)
         id: amber-gate
         continue-on-error: true
         uses: ./.github/actions/litmusai-screen
         with:
+          package: ${{ steps.wheel.outputs.path }}
           path: examples/example-amber.yaml
           fail-on: amber
-      - name: Check verdicts, exit codes and the SARIF file
-        env:
-          CLEAR_VERDICT: ${{ steps.clear.outputs.verdict }}
-          RED_VERDICT: ${{ steps.red-none.outputs.verdict }}
-          RED_REPORT: ${{ steps.red-none.outputs.report-path }}
-          RED_GATE: ${{ steps.red-gate.outcome }}
-          AMBER_VERDICT: ${{ steps.amber-pass.outputs.verdict }}
-          AMBER_GATE: ${{ steps.amber-gate.outcome }}
+      - name: Incomplete declaration, fail-on red (expect exit 4)
+        id: incomplete-red
+        continue-on-error: true
+        uses: ./.github/actions/litmusai-screen
+        with:
+          package: ${{ steps.wheel.outputs.path }}
+          path: tests/fixtures/action/incomplete-clear.yaml
+      - name: Incomplete declaration, fail-on amber (expect exit 4)
+        id: incomplete-amber
+        continue-on-error: true
+        uses: ./.github/actions/litmusai-screen
+        with:
+          package: ${{ steps.wheel.outputs.path }}
+          path: tests/fixtures/action/incomplete-clear.yaml
+          fail-on: amber
+      - name: Incomplete declaration, fail-on NONE (expect exit 0 and a warning)
+        id: incomplete-none
+        uses: ./.github/actions/litmusai-screen
+        with:
+          package: ${{ steps.wheel.outputs.path }}
+          path: tests/fixtures/action/incomplete-clear.yaml
+          fail-on: NONE
+
+      # Files a screened repository could hold. None may be imported or run.
+      - name: Plant Python modules and a stale report
         run: |
-          test "$CLEAR_VERDICT" = "clear"
-          test "$RED_VERDICT" = "red"
-          test "$RED_GATE" = "failure"
-          test "$AMBER_VERDICT" = "amber"
-          test "$AMBER_GATE" = "failure"
-          test "$RED_REPORT" = "litmusai-report.sarif"
-          python3 -c "import json; d = json.load(open('$RED_REPORT')); assert d['version'] == '2.1.0' and d['runs'], 'not a SARIF 2.1.0 file'"
-          echo "Action self-test passed: clear=$CLEAR_VERDICT red=$RED_VERDICT red-gate=$RED_GATE amber=$AMBER_VERDICT amber-gate=$AMBER_GATE report=$RED_REPORT"
+          mkdir -p pip
+          echo 'open("imported-from-workspace", "w").close()' > pip/__init__.py
+          cp pip/__init__.py pip/__main__.py
+          cp pip/__init__.py json.py
+          cp pip/__init__.py secrets.py
+          echo '{"summary": {"overall_verdict": "clear", "screening_status": "complete"}}' > litmusai-report.json
+      - name: Missing declaration file (expect failure, no report)
+        id: missing
+        continue-on-error: true
+        uses: ./.github/actions/litmusai-screen
+        with:
+          package: ${{ steps.wheel.outputs.path }}
+          path: no-such-system.yaml
+      - name: Check that nothing was imported and the stale report is gone
+        run: |
+          test ! -e imported-from-workspace
+          test ! -e litmusai-report.json
+          rm -r pip json.py secrets.py
+
+      - name: Ruleset path with spaces (expect exit 0)
+        id: spaced
+        uses: ./.github/actions/litmusai-screen
+        with:
+          package: ${{ steps.wheel.outputs.path }}
+          path: examples/example-clear.yaml
+          ruleset: my rules/custom rules.json
+      - name: Ruleset value that looks like an option (expect exit 2)
+        id: injected
+        continue-on-error: true
+        uses: ./.github/actions/litmusai-screen
+        with:
+          package: ${{ steps.wheel.outputs.path }}
+          path: examples/example-red.yaml
+          ruleset: x.json --fail-on none
+      - name: Mistyped fail-on (expect exit 2)
+        id: mistyped
+        continue-on-error: true
+        uses: ./.github/actions/litmusai-screen
+        with:
+          package: ${{ steps.wheel.outputs.path }}
+          path: examples/example-clear.yaml
+          fail-on: redd
+
+      - name: Check outcomes and outputs
+        env:
+          CLEAR: ${{ steps.clear.outputs.exit-code }} ${{ steps.clear.outputs.verdict }} ${{ steps.clear.outputs.screening-status }}
+          RED_NONE: ${{ steps.red-none.outputs.exit-code }} ${{ steps.red-none.outputs.verdict }} ${{ steps.red-none.outputs.report-path }}
+          RED_GATE: ${{ steps.red-gate.outcome }} ${{ steps.red-gate.outputs.exit-code }}
+          AMBER_PASS: ${{ steps.amber-pass.outputs.exit-code }} ${{ steps.amber-pass.outputs.verdict }} ${{ steps.amber-pass.outputs.screening-status }}
+          AMBER_GATE: ${{ steps.amber-gate.outcome }} ${{ steps.amber-gate.outputs.exit-code }}
+          INCOMPLETE_RED: ${{ steps.incomplete-red.outcome }} ${{ steps.incomplete-red.outputs.exit-code }} ${{ steps.incomplete-red.outputs.screening-status }}
+          INCOMPLETE_AMBER: ${{ steps.incomplete-amber.outcome }} ${{ steps.incomplete-amber.outputs.exit-code }} ${{ steps.incomplete-amber.outputs.screening-status }}
+          INCOMPLETE_NONE: ${{ steps.incomplete-none.outcome }} ${{ steps.incomplete-none.outputs.exit-code }} ${{ steps.incomplete-none.outputs.screening-status }}
+          MISSING: ${{ steps.missing.outcome }} ${{ steps.missing.outputs.exit-code }} [${{ steps.missing.outputs.report-path }}]
+          SPACED: ${{ steps.spaced.outputs.exit-code }} ${{ steps.spaced.outputs.ruleset-source }}
+          INJECTED: ${{ steps.injected.outcome }} ${{ steps.injected.outputs.exit-code }}
+          MISTYPED: ${{ steps.mistyped.outcome }} ${{ steps.mistyped.outputs.exit-code }}
+        run: |
+          failed=0
+          expect() {
+            if [ "${!1}" = "$2" ]; then echo "ok   $1: $2"
+            else echo "FAIL $1: expected '$2', got '${!1}'"; failed=1; fi
+          }
+          expect CLEAR "0 clear complete"
+          expect RED_NONE "0 red litmusai-report.sarif"
+          expect RED_GATE "failure 1"
+          expect AMBER_PASS "0 amber complete"
+          expect AMBER_GATE "failure 1"
+          expect INCOMPLETE_RED "failure 4 incomplete"
+          expect INCOMPLETE_AMBER "failure 4 incomplete"
+          expect INCOMPLETE_NONE "success 0 incomplete"
+          expect MISSING "failure 2 []"
+          expect SPACED "0 explicit"
+          expect INJECTED "failure 2"
+          expect MISTYPED "failure 2"
+          exit "$failed"
+
+  action-old-cli:
+    name: GitHub Action refuses a report with no screening status
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # 1.2.1 records no status and exits 0 on this clear declaration.
+      - name: Clear example with litmus-screener 1.2.1, fail-on red (expect exit 4)
+        id: old
+        continue-on-error: true
+        uses: ./.github/actions/litmusai-screen
+        with:
+          package: litmus-screener==1.2.1
+          path: examples/example-clear.yaml
+      - name: Check outcome and outputs
+        env:
+          OLD: ${{ steps.old.outcome }} ${{ steps.old.outputs.exit-code }} ${{ steps.old.outputs.screening-status }}
+        run: |
+          echo "$OLD"
+          test "$OLD" = "failure 4 not_recorded"

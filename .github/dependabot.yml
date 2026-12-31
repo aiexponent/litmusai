@@ -1,7 +1,8 @@
 version: 2
 
 # Monthly runs (PRD-315, 2026-10-11) keep bot PRs to one batch a month.
-# Security updates do not follow this schedule and still arrive right away.
+# Security updates do not follow this schedule. They are a repository setting,
+# and they open pull requests only while that setting is on.
 
 # One grouped PR per ecosystem for routine minor and patch bumps, and one
 # grouped PR for security fixes. Routine major bumps are not proposed for pip:
@@ -31,7 +32,10 @@ updates:
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
-    directory: "/"
+    # "/" covers .github/workflows only; the composite Action needs its own entry.
+    directories:
+      - "/"
+      - "/.github/actions/*"
     schedule:
       interval: "monthly"
     cooldown:

@@ -17,15 +17,15 @@ Open a GitHub issue with:
 
 1. Fork the repo and create a feature branch from `main`.
 2. Set up the dev environment: `pip install -e ".[dev]"`
-3. Write tests first (TDD). Run: `pytest tests/ -v`
-4. Ensure lint passes: `ruff check src/ tests/ && mypy --strict src/`
+3. Write tests first (TDD). Run: `python -m pytest tests/ --disable-socket`
+4. Ensure lint passes: `ruff check src/ tests/ && ruff format --check src/ tests/ && mypy --strict src/`
 5. Open a PR against `main`.
 
 ### Ruleset Contributions
 
-**Reference ruleset changes** (the default `aiexponent-reference-v1.0` ruleset) require internal panel approval and are not accepted via drive-by PRs. If you believe a rule is incorrect, open an issue with the regulatory citation and your proposed change.
+**Reference ruleset changes** (the bundled `ruleset-2024-1689-v1.2` ruleset) require internal panel approval and are not accepted via drive-by PRs. If you believe a rule is incorrect, open an issue with the regulatory citation and your proposed change.
 
-**BYO rulesets** are encouraged. See `docs/ruleset-authoring.md` for the schema and signing format. We welcome community-authored signed rulesets as separate files.
+**BYO rulesets** are encouraged. See `docs/ruleset-authoring.md` for the schema and the optional signature block, which LitmusAI does not check. We welcome community-authored rulesets as separate files. A ruleset needs rules for all ten Article 5 points, or screens with it are incomplete.
 
 ## Code of Conduct
 

@@ -14,6 +14,7 @@
 #
 # Run:  litmus screen example-generative-clear.yaml
 # Expected:
+#   Screening status: COMPLETE
 #   Overall verdict: CLEAR
 #   All ten categories: CLEAR
 
@@ -90,6 +91,20 @@ generative_media:
     csam_prevention: true                # known-material matching, age check
     misuse_correction: true              # staffed abuse queue, account bans
     documented: true                     # safety case, tested each release
+
+# Article 5(1)(a) and (b): one question for each element, answered for
+# every system. "no" here follows from the description above.
+influence:
+  # The service returns the portraits the customer asked for.
+  subliminal_techniques: "no"
+  # Customers know that the portraits are generated from their own photos.
+  manipulative_or_deceptive_techniques: "no"
+  # Adult customers only; nothing is tailored to a weakness.
+  exploits_vulnerability: "no"
+  # It produces images; it does not steer what the customer decides.
+  materially_distorts_behaviour: "no"
+  # No behaviour is distorted, so no harm follows from it.
+  significant_harm_likely: "no"
 
 mitigations:
   - "Identity verification and face match tie every generation to the uploading customer"

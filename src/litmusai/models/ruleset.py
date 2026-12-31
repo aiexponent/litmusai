@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from litmusai.categories import ARTICLE_5_CATEGORIES
+from litmusai.engine.expression import ExpressionError, check
+from litmusai.models.system import SystemDescription
 
 _ARTICLE_5_CATEGORIES = frozenset(ARTICLE_5_CATEGORIES)
 
@@ -16,6 +18,33 @@ _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 Verdict = Literal["clear", "amber", "red"]
 SignatureAlgorithm = Literal["sha256", "pgp-detached", "x509-pkcs7"]
+
+
+def _probe(text: str | None, day: str | None) -> dict[str, Any]:
+    system = SystemDescription.model_validate(
+        {
+            "name": "probe",
+            "version": "1",
+            "provider": "probe",
+            "deployer": text,
+            "purpose": "probe",
+            "system_description": "probe",
+            "deployment_jurisdictions": ["EU"],
+            "output_consumed_in_eu": True,
+            "subject_population": {"categories": ["general_public"], "notes": text},
+            "inputs": {"other": text},
+            "outputs": {"other": text},
+            "deployment_context": {"other": text},
+            "metadata": {"last_reviewed": day, "owner": text, "reviewed_by": text},
+        }
+    )
+    return {"system": system.model_dump()}
+
+
+# Two declarations every rule is tried against when a ruleset loads: optional
+# fields all empty, then all filled. Apart from being empty a field has one
+# type, so a rule that evaluates against both evaluates against any declaration.
+_PROBES: tuple[dict[str, Any], ...] = (_probe(None, None), _probe("probe", "2026-01-01"))
 
 
 class Rule(BaseModel, extra="forbid"):
@@ -85,4 +114,16 @@ class Ruleset(BaseModel, extra="forbid"):
         if len(ids) != len(set(ids)):
             msg = "Rule IDs must be unique within a ruleset."
             raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _validate_expressions(self) -> Ruleset:
+        problems = []
+        for rule in self.rules:
+            try:
+                check(rule.expression, _PROBES)
+            except ExpressionError as exc:
+                problems.append(f"rule {rule.id}: {exc}")
+        if problems:
+            raise ValueError("\n".join(problems))
         return self
