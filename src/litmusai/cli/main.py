@@ -12,6 +12,7 @@ from typer.core import TyperGroup
 
 from litmusai import __version__
 from litmusai.categories import ARTICLE_5_CATEGORIES
+from litmusai.cli.render import no_report_when_refused
 from litmusai.errors import ExitCode, LitmusError, notes
 from litmusai.rulesets import resolve_ruleset
 from litmusai.wording import SIGNATURE_NOT_CHECKED, plain, readable_name
@@ -52,6 +53,14 @@ class LitmusGroup(TyperGroup):
                 ],
                 ExitCode.ERROR,
             )
+
+    def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
+        with no_report_when_refused(args):  # an option before the command
+            return super().parse_args(ctx, args)
+
+    def resolve_command(self, ctx: Any, args: list[str]) -> Any:
+        with no_report_when_refused(args):  # the name of the command
+            return super().resolve_command(ctx, args)
 
     def _fail(self, lines: list[str], code: ExitCode) -> None:
         if self.show_traceback:

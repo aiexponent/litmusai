@@ -261,6 +261,10 @@ class TestErrorsComeFirst:
             refused = litmus("screen", declare("r.yaml"), "--fail-on", "redd", *option)
             assert refused.exit_code == 2
             assert "No report was written. A file already at the --output path" in refused.stderr
+            for typed in (["sceen", "a.yaml"], ["--quiet", "screen", "a.yaml"]):
+                mistyped = litmus(*typed, *option)
+                assert mistyped.exit_code == 2
+                assert mistyped.stderr.count("No report was written. A file already at") == 1
 
         def explode(*_: object, **__: object) -> None:
             raise RuntimeError("boom")
@@ -278,6 +282,7 @@ class TestErrorsComeFirst:
             ["--describe", "--output", "--fail-on", "redd"],
         ):
             assert "No report" not in litmus("screen", *args).stderr
+        assert "No report" not in litmus("sceen", "a.yaml").stderr
 
     def test_a_write_that_fails_half_way(
         self, declare: Declare, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

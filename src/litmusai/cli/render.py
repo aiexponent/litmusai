@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -160,18 +162,25 @@ def _asks_for_output(args: list[str]) -> bool:
     )
 
 
+@contextmanager
+def no_report_when_refused(args: list[str]) -> Iterator[None]:
+    """Says that no report was written when a command line that asks for one is refused."""
+    given = list(args)
+    try:
+        yield
+    except Exception as exc:
+        # Not `except UsageError`: typer may bring its own copy of click.
+        if getattr(exc, "exit_code", None) == ExitCode.ERROR and _asks_for_output(given):
+            typer.echo(
+                f"{_NO_REPORT} A file already at the --output path is not from this run.",
+                err=True,
+            )
+        raise
+
+
 class ReportCommand(TyperCommand):
-    """A command with --output. Says that no report was written when its options are refused."""
+    """A command with --output."""
 
     def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
-        given = list(args)
-        try:
+        with no_report_when_refused(args):
             return super().parse_args(ctx, args)
-        except Exception as exc:
-            # Not `except UsageError`: typer may bring its own copy of click.
-            if getattr(exc, "exit_code", None) == ExitCode.ERROR and _asks_for_output(given):
-                typer.echo(
-                    f"{_NO_REPORT} A file already at the --output path is not from this run.",
-                    err=True,
-                )
-            raise
