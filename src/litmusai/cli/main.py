@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 import sys
 import traceback
 from typing import Any
@@ -13,7 +14,7 @@ from typer.core import TyperGroup
 from litmusai import __version__
 from litmusai.categories import ARTICLE_5_CATEGORIES
 from litmusai.cli.render import no_report_when_refused
-from litmusai.errors import ExitCode, LitmusError, notes
+from litmusai.errors import ExitCode, InputError, LitmusError, notes
 from litmusai.rulesets import resolve_ruleset
 from litmusai.wording import SIGNATURE_NOT_CHECKED, plain, readable_name
 
@@ -22,6 +23,7 @@ EXIT_CODES = (
     "3 verify mismatch; 4 incomplete"
 )
 _ISSUES_URL = "https://github.com/aiexponent/litmusai/issues"
+_LOWEST_TYPER = (0, 18)  # the floor in pyproject.toml
 
 
 def _traceback_without(lines: list[str]) -> str:
@@ -33,6 +35,22 @@ def _traceback_without(lines: list[str]) -> str:
         if rest or repeated is None:
             kept.append(rest)
     return "\n".join(kept)
+
+
+def _refuse_an_old_typer() -> None:
+    """pip only warns when it puts an older typer beside an installed LitmusAI.
+
+    With typer 0.12 and click 8.3 every command would print the version and exit 0,
+    so this runs before typer reads the arguments.
+    """
+    found = re.match(r"(\d+)\.(\d+)", typer.__version__)
+    if found and (int(found[1]), int(found[2])) < _LOWEST_TYPER:
+        lowest = ".".join(map(str, _LOWEST_TYPER))
+        raise InputError(
+            "in the installation",
+            f"typer {typer.__version__} is too old, and LitmusAI needs {lowest} or newer",
+            f'run pip install --upgrade "typer>={lowest}", then pip check.',
+        )
 
 
 class LitmusGroup(TyperGroup):
@@ -50,6 +68,7 @@ class LitmusGroup(TyperGroup):
             # it must not turn a finished screen into an error.
             sys.stdout.reconfigure(errors="backslashreplace")
         try:
+            _refuse_an_old_typer()
             return super().main(*args, **kwargs)
         except LitmusError as exc:
             self._fail(exc.lines(), exc.exit_code)

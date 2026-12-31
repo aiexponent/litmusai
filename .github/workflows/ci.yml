@@ -81,6 +81,7 @@ jobs:
       - name: Select the pins
         env:
           PINS: ${{ matrix.pins }}
+        shell: bash  # with pipefail: no pins must fail the job, not install the newest
         run: grep -v '^#' tests/constraints/lowest.txt | grep "$PINS" | tee "$RUNNER_TEMP/pins.txt"
       # Without the dev extra, which needs a newer click than the package does.
       - run: pip install . pytest -c "$RUNNER_TEMP/pins.txt"

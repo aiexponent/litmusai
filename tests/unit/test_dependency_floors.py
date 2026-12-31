@@ -7,8 +7,12 @@ import tomllib
 from pathlib import Path
 
 import pytest
+import typer
 from packaging.requirements import Requirement
 from packaging.version import Version
+from typer.testing import CliRunner
+
+from litmusai.cli.main import _LOWEST_TYPER, app
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
@@ -39,3 +43,28 @@ def test_ci_installs_the_declared_floors() -> None:
     floors = {name: floor(requirement) for name, requirement in DECLARED.items()}
     floors["structlog"] = max(floors["structlog"], Version("24.1.0"))  # 24.0 was never released
     assert pins == floors
+
+
+def test_the_check_at_start_uses_the_declared_floor() -> None:
+    assert Version(".".join(map(str, _LOWEST_TYPER))) == floor(DECLARED["typer"])
+
+
+@pytest.mark.parametrize("args", [["screen", "system.yaml"], ["--version"], ["--help"], []])
+@pytest.mark.parametrize("version", ["0.12.5", "0.17.4"])
+def test_an_older_typer_stops_every_command(
+    args: list[str], version: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(typer, "__version__", version)
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert result.stderr == (
+        f"Error in the installation: typer {version} is too old, and LitmusAI needs 0.18 or newer. "
+        'Fix: run pip install --upgrade "typer>=0.18", then pip check.\n'
+    )
+
+
+@pytest.mark.parametrize("version", ["0.18.0", "0.18.0rc1", "0.35.0", "1.0.0"])
+def test_the_floor_and_newer_run(version: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(typer, "__version__", version)
+    assert CliRunner().invoke(app, ["--version"]).exit_code == 0
