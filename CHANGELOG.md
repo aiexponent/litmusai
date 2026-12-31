@@ -77,7 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **With an old typer beside a new click, no screen ran and the exit code was 0 (L17).** With typer 0.12 and click 8.3 or later, both allowed by releases 1.0.0 to 1.2.1, `litmus screen` printed the version and exited `0`, whatever the file said. A missing file and a mistyped `--fail-on` did the same. 1.3.0 needs typer 0.18.0 or newer, which works with every click version it allows today. A default install gets a newer typer and was not affected.
+- **With an old typer beside a new click, no screen ran and the exit code was 0 (L17).** With typer 0.12 and click 8.3 or later, both allowed by releases 1.0.0 to 1.2.1, `litmus screen` printed the version and exited `0`, whatever the file said. A missing file and a mistyped `--fail-on` did the same. 1.3.0 needs typer 0.18.0 or newer, which works with every click version it allows today, and stops with an error if it finds an older one. A default install gets a newer typer and was not affected.
 - **A declaration that repeats a key is refused** with exit code 2, and the error names the key and the line. Earlier versions kept the last of the two and said nothing, so a second `outputs:` block could hide an answer.
 - **A declaration that uses a YAML merge key (`<<`) is refused** with exit code 2, and the error names the line. An empty block next to a merged one could hide an answer. Write the fields out in full.
 - **A declaration that uses a YAML anchor or alias (`&name`, `*name`) is refused** with exit code 2, and the error names the line. An alias named like an answer, such as `*true`, could stand for the opposite. Write the fields out in full, and put quotes around text that starts with `&` or `*`.

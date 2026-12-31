@@ -63,7 +63,7 @@ L01 to L13 are the review's ids. L14 to L17 are ids we added. L13, a user study 
 - **L12. Errors are one line.** A failure says what is wrong and how to fix it, and exits `2`. `litmus --debug <command>` adds the Python traceback.
 - **L14. A signature block is reported as declared.** Versions 1.0.0 to 1.2.1 printed "signature verified", status "verified" and "ruleset_legal_status: REVIEWED" for any custom ruleset with a filled-in signature block. No signature, signer or review was checked. 1.3.0 says "review declared, identity unverified". If you shared a report made with such a ruleset, tell the people who received it.
 - **L16. A file that can hide an answer is refused.** A declaration that repeats a key or uses a YAML merge key (<<) is refused with exit 2, because either can hide an answer. The same goes for anchors, aliases and a few other YAML forms listed under Migration, and for a ruleset that repeats a JSON key.
-- **L17. An old typer beside a new click no longer switches the screen off.** With typer 0.12 and click 8.3 or later, no screen ran and the exit code was `0`. 1.3.0 needs typer 0.18.0 or newer. We ran a red, a clear, an incomplete and a missing file, and a mistyped `--fail-on`, with every typer release from 0.18.0 to 0.35.0 and every click release from 8.1.0 to 8.5.1 that can be installed together. The exit code was right each time.
+- **L17. An old typer beside a new click no longer switches the screen off.** With typer 0.12 and click 8.3 or later, no screen ran and the exit code was `0`. 1.3.0 needs typer 0.18.0 or newer. We ran a red, a clear, an incomplete and a missing file, and a mistyped `--fail-on`, with every typer release from 0.18.0 to 0.35.0 and every click release from 8.1.0 to 8.5.1 that can be installed together, on Python 3.13. The exit code was right each time. If an older typer is installed all the same, every command stops with an error.
 
 Also in this release:
 
@@ -319,7 +319,9 @@ On a self-hosted runner that keeps files between jobs, pass `ruleset`, or add a 
 
 The lowest supported typer version is 0.18.0 (was 0.12). Installing 1.3.0 upgrades an older typer.
 
-If a requirements or constraints file pins typer below 0.18.0, pip reports a conflict and does not install 1.3.0. Raise or remove the pin.
+If a requirements or constraints file pins typer below 0.18.0, raise or remove the pin. With the pin, `pip install litmus-screener==1.3.0` reports a conflict, and without `==1.3.0` pip can install 1.2.1 instead, which has fault L17. Check with `litmus --version`.
+
+If something else installs an older typer later, pip prints an error and installs it all the same. Every `litmus` command then stops with an error and a non-zero exit code.
 
 ## Known limits
 
