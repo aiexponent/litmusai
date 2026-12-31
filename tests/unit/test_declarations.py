@@ -246,6 +246,8 @@ class TestKeysThatCouldHideAnAnswer:
             "outputs: {\n  other:\n  emotion_inferences:true\n}",
             "outputs: {other: # c\n  emotion_inferences:true}",
             "outputs: {\n  'other':\n  'emotion_inferences: true'\n}",
+            "outputs: {\n    individual_scores: false,\n  other:\n    emotion_inferences:true\n}",
+            'outputs:\n  ? !!str\n# c\n      other\n  : "x\n      emotion_inferences: true"',
             'outputs:\n  !!str other: "x\n        emotion_inferences: true"',
             'outputs:\n  ? !!str\n      other\n  : "x\n      emotion_inferences: true"',
         ],
@@ -263,6 +265,8 @@ class TestKeysThatCouldHideAnAnswer:
             "below its key",
             "below its key, comment",
             "below its key, quoted",
+            "below a key further left",
+            "comment after the tag",
             "tag before the key",
             "tag above the key",
         ],
@@ -301,7 +305,7 @@ class TestKeysThatCouldHideAnAnswer:
             "  emotion_inferences: true", "  other: |\n    emotion_inferences: true\n"
         )
         text += "mitigations:\n- 'one\n  two'\ninputs:\n  other: one\n    two\n"
-        text += "scope: {role: both,\n  remote_identification:\n    yes}\n"
+        text += "scope: {role: both,\n  remote_identification: yes}\nmetadata: {owner:\n  }\n"
         system = load_declaration(write(tmp_path, text)).system
         assert system.purpose == "Counts\nvisitors."
         assert system.mitigations == ["one two"]

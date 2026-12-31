@@ -156,7 +156,7 @@ def _refused_values(root: yaml.Node) -> list[str]:
     return _in_file_order(found)
 
 
-_KEY_TAGS = re.compile(r"(?:!\S*\s+)*")
+_KEY_TAGS = re.compile(r"(?:!\S*\s+(?:#[^\n]*\s+)*)*")  # with the comments after a tag
 
 
 def _swallowed_lines(root: yaml.Node, text: str) -> list[str]:
@@ -164,8 +164,8 @@ def _swallowed_lines(root: yaml.Node, text: str) -> list[str]:
 
     PyYAML allows it, so a quote or a missing comma can swallow the answers below it.
     Outside braces, lines that belong to a value are indented further than its key.
-    Inside braces indentation says nothing, so a value there has to end on its line,
-    and may start on the line below its key only when that is indented further.
+    Inside braces indentation says nothing, so a value there has to start and end
+    on the line of its key.
     """
     lines = text.split("\n")
 
@@ -196,10 +196,9 @@ def _swallowed_lines(root: yaml.Node, text: str) -> list[str]:
             pending += [(item, None, limit, braces) for item in node.value]
         elif isinstance(node, yaml.ScalarNode) and node.style not in ("|", ">"):
             first = node.start_mark.line
-            below_its_key = key_line is not None and first > key_line
-            if braces and below_its_key and indent(first) <= limit:
+            if braces and node.value and key_line is not None and first > key_line:
                 sentence = f"the text on line {first + 1} is read as the value of the key above it"
-                found.append((first, f"{sentence}, and is not indented further"))
+                found.append((first, f"{sentence}, inside braces"))
                 continue
             for number in range(first + 1, node.end_mark.line + 1):
                 if lines[number].strip() and (braces or indent(number) <= limit):
@@ -258,7 +257,7 @@ def _parse(context: str, text: str) -> tuple[yaml.Node | None, Any]:
         swallowed = _swallowed_lines(root, text)
         if swallowed:
             fix = (
-                "close the quote or add the missing comma. If it is one text, put it on one line, "
+                "close the quote or add the missing comma. Put a value that is right on one line, "
                 "then run again."
             )
             raise InputError(context, swallowed[0], fix, swallowed[1:])
