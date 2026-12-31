@@ -12,6 +12,7 @@ from litmusai.categories import ARTICLE_5_CATEGORIES, CATEGORY_LABELS
 from litmusai.engine.completeness import (
     RULESET_FIELD,
     UNANSWERED,
+    missing_facts,
     open_questions,
     points_with_blank_answers,
     screening_status,
@@ -30,7 +31,7 @@ from litmusai.models.report import (
     ScreeningReport,
 )
 from litmusai.models.ruleset import Rule, Ruleset
-from litmusai.models.system import SystemDescription
+from litmusai.models.system import SystemDescription, is_given
 from litmusai.wording import provenance_label
 
 REPORT_VERSION: ReportVersion = "1.3"
@@ -93,12 +94,14 @@ def _value(ctx: dict[str, Any], field: str) -> Any:
     return value
 
 
-def _declared_facts(rules: Sequence[Rule], ctx: dict[str, Any]) -> list[DeclaredFact]:
-    """The answered fields the rules read, in the order the rules read them."""
+def _declared_facts(
+    rules: Sequence[Rule], ctx: dict[str, Any], system: SystemDescription
+) -> list[DeclaredFact]:
+    """The fields the rules read and the declaration sets, in the order the rules read them."""
     facts = []
     for field in dict.fromkeys(f for rule in rules for f in field_paths(rule.expression)):
         value = _value(ctx, field)
-        if value is None or value == UNANSWERED:
+        if value is None or value == UNANSWERED or not is_given(system, field):
             continue
         facts.append(
             DeclaredFact(field=field, value=value.isoformat() if isinstance(value, date) else value)
@@ -172,6 +175,14 @@ class Screener:
 
         category_results: dict[str, CategoryResult] = {}
         blank = points_with_blank_answers(system)
+        preview = inferred_facts is not None
+        points_by_field: dict[str, set[str]] = {}
+        for rule in self._ruleset.rules:
+            for field in field_paths(rule.expression):
+                points_by_field.setdefault(field, set()).add(rule.category)
+        # Nobody declared the facts of a preview, so none can be missing.
+        facts_open = [] if preview else missing_facts(system, points_by_field)
+        without_facts = {point for question in facts_open for point in question.points}
 
         for cat_id in ARTICLE_5_CATEGORIES:
             cat_rules = [r for r in self._ruleset.rules if r.category == cat_id]
@@ -209,6 +220,9 @@ class Screener:
             else:
                 confidence = _aggregate_confidence(confidences) if confidences else "high"
 
+            if verdict == "clear" and cat_id in without_facts:
+                confidence = "low"
+
             if verdict in ("red", "amber"):
                 remediations.append("Seek qualified EU AI Act counsel before deployment.")
 
@@ -216,12 +230,12 @@ class Screener:
             line: int | None = None
             if verdict != "clear":
                 facts = _declared_facts(
-                    [r for r in fired_rules if r.verdict_if_triggered != "clear"], ctx
+                    [r for r in fired_rules if r.verdict_if_triggered != "clear"], ctx, system
                 )
                 if line_of is not None:
                     main = next(r for r in fired_rules if r.verdict_if_triggered == verdict)
-                    field = _main_field(main, ctx)
-                    line = line_of(field) if field else 1
+                    main_field = _main_field(main, ctx)
+                    line = line_of(main_field) if main_field else 1
 
             category_results[cat_id] = CategoryResult(
                 label=CATEGORY_LABELS.get(cat_id, cat_id),
@@ -235,6 +249,7 @@ class Screener:
                     sorted(applies_from),
                     confidence,
                     has_blank_answers=cat_id in blank,
+                    has_missing_facts=cat_id in without_facts,
                 ),
                 triggered_rules=triggered,
                 regulation_citations=citations,
@@ -249,13 +264,12 @@ class Screener:
         amber_count = all_verdicts.count("amber")
         clear_count = all_verdicts.count("clear")
 
-        preview = inferred_facts is not None
         covered = {rule.category for rule in self._ruleset.rules}
         unscreened = [point for point in ARTICLE_5_CATEGORIES if point not in covered]
         questions = open_questions(
             system,
             fired={rule for result in category_results.values() for rule in result.triggered_rules},
-            fields_read={f for rule in self._ruleset.rules for f in field_paths(rule.expression)},
+            points_by_field=points_by_field,
             not_screened=unscreened,
             preview=preview,
         )
@@ -300,6 +314,7 @@ class Screener:
         confidence: str,
         *,
         has_blank_answers: bool,
+        has_missing_facts: bool,
     ) -> str:
         label = CATEGORY_LABELS.get(cat_id, cat_id)
         if not_screened:
@@ -308,7 +323,13 @@ class Screener:
             )
         rules_str = ", ".join(triggered)
         if verdict == "clear":
-            if has_blank_answers:
+            if has_missing_facts:
+                text = (
+                    f"No rule gave red or amber for {label}, but the file does not state every "
+                    f"fact for Article {cat_id}. This is not a pass. State them in system.yaml, "
+                    "then screen again."
+                )
+            elif has_blank_answers:
                 text = (
                     f"No rule gave red or amber for {label}, but not all questions for Article "
                     f"{cat_id} are answered. This is not a pass. Answer them in system.yaml, "

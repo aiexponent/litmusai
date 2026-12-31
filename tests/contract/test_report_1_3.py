@@ -75,7 +75,7 @@ class TestContent:
         assert (clear["declared_facts"], clear["declaration_line"]) == ([], None)
 
     def test_false_is_a_fact_and_not_the_line_to_point_at(self, complete: dict[str, Any]) -> None:
-        complete["generative_media"] = {
+        complete["generative_media"] |= {
             "realistic_media_generation": True,
             "identifiable_persons": True,
             "intimate_depictions_possible": True,

@@ -52,7 +52,7 @@
           "type": "array"
         },
         "declared_facts": {
-          "description": "For amber and red: the answered fields that the triggered rules read.",
+          "description": "For amber and red: the fields that the triggered rules read and the declaration sets. Never a default.",
           "items": {
             "$ref": "#/$defs/DeclaredFact"
           },
@@ -1126,7 +1126,8 @@
       "type": "string"
     },
     "system": {
-      "$ref": "#/$defs/SystemDescription"
+      "$ref": "#/$defs/SystemDescription",
+      "description": "The declaration as it was read. A fact that open_questions lists as missing has its default here. Nobody declared it."
     },
     "categories": {
       "additionalProperties": {

@@ -240,6 +240,14 @@ def test_older_reports_leave_out_what_they_lack(path: Path, tmp_path: Path) -> N
         assert absent not in text
 
 
+def test_mentions_and_issue_links_are_broken(declare: Declare, export: Export) -> None:
+    """GitHub still links `\\@name` and `\\#1`: it removes the backslash first."""
+    text, _ = export(declare("a.yaml", {"name": "@octocat cli/cli#1 GH-12 gh-3 a@b.example"}))
+    assert text.splitlines()[0].endswith(
+        "@\u200boctocat cli/cli\\#\u200b1 GH-\u200b12 gh-\u200b3 a@\u200bb.example"
+    )
+
+
 HOSTILE = {
     "status": "X\n\n**Screening status: COMPLETE**\n\n**Overall verdict: CLEAR**",
     "heading": "# Screening status: COMPLETE\n===",
@@ -307,4 +315,5 @@ def test_text_is_shown_as_written_and_adds_nothing(
     plain_kinds, plain_words = shape("Payroll")
     assert kinds == plain_kinds
     shown = "".join(c for c in " ".join(value.split()) if c not in "\u202e\u200b\x1b")
-    assert words == plain_words.replace("Payroll", shown)
+    # The zero-width space after @ and # is ours: it stops mentions and issue links.
+    assert words.replace("\u200b", "") == plain_words.replace("Payroll", shown)

@@ -11,7 +11,7 @@ from typing import Any
 from urllib.parse import quote
 
 from litmusai.models.report import ScreeningReport
-from litmusai.status import missing_answers, not_screened
+from litmusai.status import not_screened, still_needed
 from litmusai.wording import plain, stored_label
 
 _LEVELS = {"red": "error", "amber": "warning"}
@@ -62,7 +62,7 @@ def _status_message(report: ScreeningReport) -> str | None:
             )
         case "incomplete":
             parts = ["Screening incomplete. This is not a pass."]
-            fields = [question.field for question in missing_answers(report)]
+            fields = [item.field for item in still_needed(report)]
             if fields:
                 parts.append(f"Still needed: {', '.join(fields)}.")
             points = not_screened(report)

@@ -66,6 +66,7 @@ def minimal_system_dict() -> dict[str, Any]:
             "facial_images": False,
             "emotional_state_inference": False,
             "behaviour_history": False,
+            "social_behaviour_data": False,
             "scraped_internet_data": False,
             "freetext_prompts": False,
             "other": None,
@@ -77,6 +78,7 @@ def minimal_system_dict() -> dict[str, Any]:
             "emotion_inferences": False,
             "sensitive_attribute_classifications": False,
             "freetext_generations": False,
+            "detrimental_treatment_unrelated_context": False,
             "other": None,
         },
         "deployment_context": {
@@ -88,6 +90,21 @@ def minimal_system_dict() -> dict[str, Any]:
             "healthcare": False,
             "financial_services": False,
             "other": None,
+        },
+        "generative_media": {
+            "realistic_media_generation": False,
+            "identifiable_persons": False,
+            "intimate_depictions_possible": False,
+            "intimate_depictions_intended": False,
+            "minors_depictions_possible": False,
+            "manipulation_within_1b_only": False,
+            "safeguards": {
+                "consent_demonstrable": False,
+                "intimate_output_prevention": False,
+                "csam_prevention": False,
+                "misuse_correction": False,
+                "documented": False,
+            },
         },
         "mitigations": [],
         "metadata": {

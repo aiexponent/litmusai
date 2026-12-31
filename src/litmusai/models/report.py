@@ -9,7 +9,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from litmusai.categories import ARTICLE_5_CATEGORIES, OMNIBUS_CATEGORIES
-from litmusai.models.system import SystemDescription, fields_to_fill_in
+from litmusai.models.system import SystemDescription, facts_not_given, fields_to_fill_in
 from litmusai.wording import SIGNATURE_STATUS_DESCRIPTION
 
 Verdict = Literal["clear", "amber", "red"]
@@ -77,7 +77,10 @@ class CategoryResult(BaseModel, extra="forbid"):
     remediation: list[str] = Field(default_factory=list)
     declared_facts: list[DeclaredFact] = Field(
         default_factory=list,
-        description="For amber and red: the answered fields that the triggered rules read.",
+        description=(
+            "For amber and red: the fields that the triggered rules read and the declaration "
+            "sets. Never a default."
+        ),
     )
     declaration_line: int | None = Field(
         default=None, ge=1, description="For amber and red: the line of the main fact, from 1."
@@ -150,7 +153,13 @@ class ScreeningReport(BaseModel, extra="forbid", json_schema_extra=_STATUS_REQUI
     litmusai_version: str
     generated_at: datetime
     input_hash_sha256: str = Field(..., min_length=64, max_length=64)
-    system: SystemDescription
+    system: SystemDescription = Field(
+        ...,
+        description=(
+            "The declaration as it was read. A fact that open_questions lists as missing has "
+            "its default here. Nobody declared it."
+        ),
+    )
     categories: dict[str, CategoryResult]
     summary: ReportSummary
     ruleset_provenance: RulesetProvenance
@@ -248,6 +257,7 @@ class ScreeningReport(BaseModel, extra="forbid", json_schema_extra=_STATUS_REQUI
         return bool(
             self.summary.not_screened
             or fields_to_fill_in(self.system)
+            or facts_not_given(self.system)
             or "not_answered" in self.system.influence.model_dump().values()
             or fired & NOTICE_RULES.keys()
         )

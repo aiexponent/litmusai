@@ -7,11 +7,15 @@ are plain text: an output escapes them for its own format.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from litmusai.categories import ARTICLE_5_CATEGORIES
-from litmusai.engine.completeness import RULESET_FIELD
+from litmusai.engine.completeness import FACTS, RULESET_FIELD, is_fact, is_text_fact
 from litmusai.models.report import DeclaredFact, OpenQuestion, ScreeningReport
 from litmusai.models.system import PLACEHOLDERS
-from litmusai.wording import plain
+from litmusai.wording import visible
+
+FACTS_NOTE = "A fact that is not in the file was read as false for this screen."
 
 # What a clear result carries, by status. Nothing for a complete screen, or for a
 # report from before 1.3: the "not recorded" sentence stands above those.
@@ -26,6 +30,38 @@ def not_screened(report: ScreeningReport) -> list[str]:
 def missing_answers(report: ScreeningReport) -> list[OpenQuestion]:
     """The questions the declaration must answer before the screen is complete."""
     return [q for q in report.open_questions if q.blocking and q.field != RULESET_FIELD]
+
+
+def lacks_facts(report: ScreeningReport) -> bool:
+    """True when a fact was read as false because the file does not give it."""
+    return any(is_fact(q.field) and not is_text_fact(q.field) for q in missing_answers(report))
+
+
+@dataclass(frozen=True, slots=True)
+class Needed:
+    field: str
+    state: str
+    question: OpenQuestion | None  # None for a whole block
+
+
+def still_needed(report: ScreeningReport) -> list[Needed]:
+    """The missing answers as every output lists them: a block without any fact is one entry."""
+    missing = {question.field: question for question in missing_answers(report)}
+    needed = []
+    for block, facts in FACTS.items():  # an outer block stands before the blocks in it
+        if missing.keys() >= set(facts):
+            missing = {
+                (block if field == facts[0] else field): question
+                for field, question in missing.items()
+                if field == facts[0] or field not in facts
+            }
+    for field, question in missing.items():
+        if field in FACTS:
+            state_text = f"not in the file (all {len(FACTS[field])} facts)"
+            needed.append(Needed(field, state_text, None))
+        else:
+            needed.append(Needed(field, state(report, question), question))
+    return needed
 
 
 def optional_answers(report: ScreeningReport) -> list[OpenQuestion]:
@@ -53,9 +89,11 @@ def status_sentence(report: ScreeningReport) -> str:
 
 def state(report: ScreeningReport, question: OpenQuestion) -> str:
     """Why a field is still needed."""
+    if is_fact(question.field):
+        return "not in the file"
     if question.field not in PLACEHOLDERS:
         return "not answered"
-    if plain(getattr(report.system, question.field)):
+    if visible(getattr(report.system, question.field)):
         return "still has the litmus init placeholder text"
     return "blank"
 
@@ -80,10 +118,12 @@ def _complete_block(report: ScreeningReport) -> list[str]:
 
 def _incomplete_block(report: ScreeningReport, selection_saved: bool) -> list[str]:
     lines = []
-    missing = missing_answers(report)
+    missing = still_needed(report)
     if missing:
         lines.append("  The verdict below rests on partial answers. Still needed:")
-        lines += [f"    {q.field}: {state(report, q)}" for q in missing]
+        lines += [f"    {item.field}: {item.state}" for item in missing]
+        if lacks_facts(report):
+            lines.append(f"  {FACTS_NOTE}")
         lines.append("  Fill these in, then screen again.")
     points = not_screened(report)
     if points:
@@ -139,9 +179,9 @@ def quiet_status(report: ScreeningReport) -> str | None:
     if status == "complete":
         return None
     parts = [status_sentence(report)]
-    missing = missing_answers(report)
+    missing = still_needed(report)
     if missing:
-        parts.append(f"Needed: {', '.join(q.field for q in missing)}.")
+        parts.append(f"Needed: {', '.join(item.field for item in missing)}.")
     points = not_screened(report)
     if points:
         parts.append(f"Not screened: {', '.join(points)}.")

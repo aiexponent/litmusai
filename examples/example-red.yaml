@@ -52,8 +52,8 @@ inputs:
   biometric: true                       # facial expression IS biometric
   facial_images: true                   # webcam frames
   emotional_state_inference: true       # the headline capability
-  behaviour_history: true               # builds per-employee emotion
-                                        # baseline over time
+  behaviour_history: true               # an emotion baseline per employee, over time
+  social_behaviour_data: false          # only conduct in the meetings themselves
   scraped_internet_data: false
   freetext_prompts: false
   other: null
@@ -70,6 +70,7 @@ outputs:
   emotion_inferences: true              # the prohibited output
   sensitive_attribute_classifications: false
   freetext_generations: false
+  detrimental_treatment_unrelated_context: false
   other: "team-level aggregate wellbeing dashboard"
 
 deployment_context:
@@ -81,6 +82,21 @@ deployment_context:
   healthcare: false                     # NOT a medical / safety carve-out
   financial_services: false
   other: null
+
+# Article 5(1)(ba) and (bb): the system generates no realistic media.
+generative_media:
+  realistic_media_generation: false
+  identifiable_persons: false
+  intimate_depictions_possible: false
+  intimate_depictions_intended: false
+  minors_depictions_possible: false
+  manipulation_within_1b_only: false
+  safeguards:
+    consent_demonstrable: false
+    intimate_output_prevention: false
+    csam_prevention: false
+    misuse_correction: false
+    documented: false
 
 # Article 5(1)(a) and (b): one question for each element, answered for
 # every system. "no" here follows from the description above.

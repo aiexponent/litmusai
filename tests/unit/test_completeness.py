@@ -113,8 +113,28 @@ class TestPlaceholders:
             lambda text: text.replace(" ", "\u200b ", 1),
             lambda text: " ",
             lambda text: "\u200b",
+            lambda text: "\u3164",
+            lambda text: "\u2800 \u2800",
+            lambda text: "\u115f\u1160\uffa0",
+            lambda text: "\ufe0f\u034f",
+            lambda text: "\u0301\ue000",
+            lambda text: text.replace(" ", "\u2800") + "\u3164\ufe0f",
         ],
-        ids=["as is", "padded", "wrapped", "no-break", "zero width", "blank", "invisible"],
+        ids=[
+            "as is",
+            "padded",
+            "wrapped",
+            "no-break",
+            "zero width",
+            "blank",
+            "invisible",
+            "hangul filler",
+            "braille blank",
+            "jamo fillers",
+            "selectors",
+            "lone mark",
+            "padded with fillers",
+        ],
     )
     def test_not_filled_in(self, field: str, change: Any, base: dict[str, Any]) -> None:
         base[field] = change(PLACEHOLDERS[field])
@@ -123,7 +143,15 @@ class TestPlaceholders:
         assert blocking(report) == [field]
 
     def test_other_text_counts_as_filled_in(self, base: dict[str, Any]) -> None:
-        for name in ("My AI System 2", "my ai system"):
+        for name in (
+            "My AI System 2",
+            "my ai system",
+            "\u3164x",
+            "\u2801",
+            "?",
+            "\u2705\ufe0f",
+            "\uc774\ub984",
+        ):
             assert screen(base | {"name": name}).summary.screening_status == "complete"
 
 
@@ -198,7 +226,11 @@ def test_order_is_text_influence_ruleset_scope(base: dict[str, Any]) -> None:
 def test_every_question_says_why_it_matters(minimal_system_dict: dict[str, Any]) -> None:
     system = SystemDescription.model_validate(minimal_system_dict | PLACEHOLDERS)
     questions = open_questions(
-        system, fired=(), fields_read=list(SCOPE), not_screened=["5.1.c"], preview=False
+        system,
+        fired=(),
+        points_by_field={field: ["5.1.d"] for field in SCOPE},
+        not_screened=["5.1.c"],
+        preview=False,
     )
     assert len(questions) == len(PLACEHOLDERS) + len(INFLUENCE) + len(SCOPE) + 1
     for question in questions:

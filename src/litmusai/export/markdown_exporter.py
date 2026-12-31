@@ -4,31 +4,38 @@ from __future__ import annotations
 
 import re
 
+from litmusai.engine.completeness import FACTS
 from litmusai.models.report import CategoryResult, DeclaredFact, OpenQuestion, ScreeningReport
 from litmusai.status import (
+    FACTS_NOTE,
+    Needed,
     count_line,
-    missing_answers,
+    lacks_facts,
     not_screened,
     not_screened_line,
     optional_answers,
     point_verdict,
     results_title,
-    state,
     status_block,
     status_sentence,
+    still_needed,
     verdict_lines,
 )
 from litmusai.wording import plain, ruleset_origin, stored_label, unchecked_signature_note
 
 # What could end a table cell, or start a tag, an entity, a link, a heading, a
 # quote or emphasis. An underscore inside a word, as in a field name, is harmless.
-_MARKUP = re.compile(r"[\\`*\[\]<>|#~]|&(?=#?\w+;)|(?<![^\W_])_|_(?![^\W_])|:(?=//)|(?<=www)\.|@")
+_MARKUP = re.compile(r"[\\`*\[\]<>|#~]|&(?=#?\w+;)|(?<![^\W_])_|_(?![^\W_])|:(?=//)|(?<=www)\.")
+# GitHub turns @name, #1 and GH-1 into mentions and links after it has removed any
+# backslash, so a zero-width space has to stand between the two parts.
+_REFERENCE = re.compile(r"@|#|\bGH-(?=\d)", re.IGNORECASE)
 _LIST_START = re.compile(r"^(\d*)([-+=.)])")
 
 
 def _text(value: object) -> str:
     """A value from the report: one line, shown as written."""
-    return _LIST_START.sub(r"\1\\\2", _MARKUP.sub(r"\\\g<0>", plain(value)))
+    text = _LIST_START.sub(r"\1\\\2", _MARKUP.sub(r"\\\g<0>", plain(value)))
+    return _REFERENCE.sub("\\g<0>\u200b", text)
 
 
 def _bullets(items: list[str]) -> list[str]:
@@ -45,6 +52,14 @@ def _fact(fact: DeclaredFact) -> str:
 
 def _question(question: OpenQuestion) -> str:
     return _text(f"{question.field}: {question.question} {question.why_it_matters}")
+
+
+def _needed(item: Needed) -> str:
+    text = f"{_text(item.field)}: {item.state}. "
+    if item.question is not None:
+        return text + f"{_text(item.question.question)} {_text(item.question.why_it_matters)}"
+    names = (fact.removeprefix(f"{item.field}.") for fact in FACTS[item.field])
+    return text + _text(f"They are: {', '.join(names)}.")
 
 
 def _top(report: ScreeningReport) -> list[str]:
@@ -93,17 +108,13 @@ def _what_is_open(report: ScreeningReport) -> list[str]:
                 lines += [_text(line), ""]
         return lines
 
-    missing = missing_answers(report)
+    missing = still_needed(report)
     points = not_screened(report)
     if missing:
         lines += ["Still needed:", ""]
-        lines += _bullets(
-            [
-                f"{_text(q.field)}: {state(report, q)}. "
-                f"{_text(q.question)} {_text(q.why_it_matters)}"
-                for q in missing
-            ]
-        )
+        lines += _bullets([_needed(item) for item in missing])
+        if lacks_facts(report):
+            lines += [FACTS_NOTE, ""]
         lines += ["Fill these in, then screen again.", ""]
     if points:
         lines += [not_screened_line(points).strip(), ""]

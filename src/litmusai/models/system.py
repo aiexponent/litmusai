@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
 from datetime import date
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, Field, field_validator
 
-from litmusai.wording import plain
+from litmusai.wording import visible
 
 _POPULATION_CATEGORIES = frozenset(
     {
@@ -275,10 +276,42 @@ PLACEHOLDERS: dict[str, str] = {
 }
 
 
+# The blocks of plain facts. Each fact needs a value in the file: its default only
+# keeps old files readable, and says nothing about the system.
+FACT_BLOCKS = ("inputs", "outputs", "deployment_context", "generative_media")
+
+
+def _facts(block: BaseModel, names: Iterable[str], prefix: str = "") -> Iterator[tuple[str, bool]]:
+    """The path of every fact, and whether the declaration gives it."""
+    for name in names:
+        value = getattr(block, name)
+        given = name in block.model_fields_set
+        if isinstance(value, BaseModel):
+            # The default block is shared, and nothing in it is set.
+            yield from _facts(value, type(value).model_fields, f"{prefix}{name}.")
+        else:
+            yield prefix + name, given
+
+
+def facts_not_given(system: SystemDescription) -> list[str]:
+    """The facts the declaration leaves out, by path, in the order of the template."""
+    return [field for field, given in _facts(system, FACT_BLOCKS) if not given]
+
+
+def is_given(system: SystemDescription, path: str) -> bool:
+    """True when the declaration sets this field, false when its value is only the default."""
+    value: Any = system
+    for name in path.split("."):
+        if name not in value.model_fields_set:
+            return False
+        value = getattr(value, name)
+    return True
+
+
 def fields_to_fill_in(system: SystemDescription) -> list[str]:
     """The text fields that are blank or still hold what `litmus init` wrote."""
     return [
         field
         for field, placeholder in PLACEHOLDERS.items()
-        if plain(getattr(system, field)) in ("", placeholder)
+        if visible(getattr(system, field)) in ("", placeholder)
     ]
