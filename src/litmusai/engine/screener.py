@@ -232,6 +232,9 @@ class Screener:
                 facts = _declared_facts(
                     [r for r in fired_rules if r.verdict_if_triggered != "clear"], ctx, system
                 )
+                if inferred_facts is not None:
+                    # Every other value of a preview only means that no keyword matched.
+                    facts = [fact for fact in facts if fact in inferred_facts]
                 if line_of is not None:
                     main = next(r for r in fired_rules if r.verdict_if_triggered == verdict)
                     main_field = _main_field(main, ctx)

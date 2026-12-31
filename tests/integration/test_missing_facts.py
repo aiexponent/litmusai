@@ -222,6 +222,47 @@ def test_only_fields_in_the_file_are_declared_facts(declare: Declare) -> None:
     }
 
 
+def test_a_preview_has_no_missing_facts_and_lists_only_what_it_inferred(tmp_path: Path) -> None:
+    output = tmp_path / "p.json"
+    text = "nudify app that removes clothes from photos of children"
+    litmus("screen", "--describe", text, "-o", output)
+    report = json.loads(output.read_text("utf-8"))
+    declared = [f for c in report["categories"].values() for f in c["declared_facts"]]
+    assert declared
+    assert all(fact in report["inferred_facts"] for fact in declared)
+    # There is no file, so nothing may say that one leaves a fact out.
+    assert not {q["field"] for q in report["open_questions"]} & set(ALL)
+    assert "the file does not state" not in json.dumps(report)
+    assert report["categories"]["5.1.c"]["confidence"] == "high"
+
+
+def test_a_missing_fact_lowers_the_confidence_of_clear_points_only(declare: Declare) -> None:
+    red = {"outputs.emotion_inferences": True, "deployment_context.workplace": True}
+    path = declare("a.yaml", red | {"deployment_context.education": None})
+    report = reported(path)
+    assert report["open_questions"][0]["points"] == ["5.1.f"]
+    assert report["categories"]["5.1.f"]["verdict"] == "red"
+    assert report["categories"]["5.1.f"]["confidence"] == "high"
+
+
+def test_a_fact_two_points_read_names_them_in_the_order_of_the_regulation(
+    declare: Declare,
+) -> None:
+    path = declare("a.yaml", {"deployment_context.law_enforcement_use": None})
+    assert reported(path)["open_questions"][0]["points"] == ["5.1.bb", "5.1.h"]
+
+
+def test_missing_facts_come_before_blank_answers_in_the_rationale(declare: Declare) -> None:
+    path = declare("a.yaml", {"outputs.behaviour_predictions": None, "influence": None})
+    rationale = reported(path)["categories"]["5.1.a"]["rationale"]
+    assert "the file does not state every fact for Article 5.1.a" in rationale
+
+
+def test_markdown_has_the_note_only_when_a_fact_was_read_as_false(declare: Declare) -> None:
+    assert NOTE not in markdown(declare("a.yaml", {"inputs.other": None}))
+    assert NOTE not in markdown(declare("b.yaml", {"influence": None}))
+
+
 def test_a_default_role_is_not_a_declared_fact(declare: Declare) -> None:
     flags = {
         "inputs.biometric": True,
