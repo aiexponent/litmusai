@@ -12,6 +12,7 @@ Exit codes:
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import typer
@@ -123,7 +124,10 @@ def _render_human(diff: RulesetDiff) -> None:
         )
 
 
-@app.command(name="diff-ruleset")
+@app.command(
+    name="diff-ruleset",
+    epilog="Exit codes: 0 the rulesets are the same; 1 the rulesets differ; 2 error",
+)
 def diff_ruleset_cmd(
     old: Path = typer.Argument(
         ..., help="Path to the older ruleset JSON file.", exists=False, readable=False
@@ -138,14 +142,15 @@ def diff_ruleset_cmd(
         help="Output format: 'human' (rich console table) or 'json'.",
     ),
 ) -> None:
-    """Compare two ruleset JSON files and report structural changes (FR-26)."""
+    """Compare two ruleset JSON files and report structural changes. Exits 1 when they differ."""
     if output_format not in ("human", "json"):
         raise InputError("in options", f"unknown --format {output_format!r}", "pass human or json.")
 
     diff = diff_rulesets(load_ruleset(old), load_ruleset(new))
 
     if output_format == "json":
-        typer.echo(diff.model_dump_json(indent=2))
+        # json.dumps escapes everything outside ASCII: rulesets can hold control characters.
+        typer.echo(json.dumps(diff.model_dump(mode="json"), indent=2))
     else:
         _render_human(diff)
 

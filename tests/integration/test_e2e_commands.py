@@ -19,10 +19,13 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 
 from litmusai.categories import ARTICLE_5_CATEGORIES
+from litmusai.models import Influence
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -252,7 +255,9 @@ class TestE2ECommands:
         report_file.write_text(json.dumps(data))
         result = _run("verify", str(report_file))
         assert result.returncode != 0
-        assert "TAMPERED" in result.stderr
+        assert (
+            "MISMATCH: the declared input does not match the hash in the report." in result.stderr
+        )
 
     def test_verify_with_system_path_accepts_defaults(self, tmp_path: Path) -> None:
         """1.1.1: `litmus verify report.json system.yaml` hashes the validated
@@ -274,7 +279,9 @@ class TestE2ECommands:
         changed.write_text(fixture.read_text().replace("SimpleCalc", "OtherCalc"))
         result = _run("verify", str(report_file), str(changed))
         assert result.returncode == 3
-        assert "TAMPERED" in result.stderr
+        assert (
+            "MISMATCH: the declared input does not match the hash in the report." in result.stderr
+        )
 
     def test_verify_with_invalid_system_file_exits_two(self, tmp_path: Path) -> None:
         report_file = tmp_path / "report.json"
@@ -340,7 +347,9 @@ class TestE2ECommands:
         changed.write_text(base + snippet)
         result = _run("verify", str(_REPORT_1_0_1), str(changed))
         assert result.returncode == 3, result.stderr
-        assert "TAMPERED" in result.stderr
+        assert (
+            "MISMATCH: the declared input does not match the hash in the report." in result.stderr
+        )
         assert "written before" in result.stderr
 
     def test_verify_1_0_report_against_changed_source_is_tampered(self, tmp_path: Path) -> None:
@@ -676,20 +685,16 @@ class TestE2ECommands:
         assert result.returncode == 4, result.stderr
 
     @pytest.mark.parametrize("name", ["calculator_clear", "loan_scorer_amber"])
-    def test_fail_on_red_exits_zero_once_they_are_answered(self, name: str, tmp_path: Path) -> None:
+    def test_fail_on_red_exits_zero_once_they_are_answered(
+        self, name: str, tmp_path: Path, minimal_system_dict: dict[str, Any]
+    ) -> None:
         """--fail-on red exits 0 for a complete screen that is clear or amber."""
         complete = tmp_path / "complete.yaml"
-        answers = "".join(
-            f'  {question}: "no"\n'
-            for question in (
-                "subliminal_techniques",
-                "manipulative_or_deceptive_techniques",
-                "exploits_vulnerability",
-                "materially_distorts_behaviour",
-                "significant_harm_likely",
-            )
-        )
-        complete.write_text(f"{_fixture(name).read_text()}\ninfluence:\n{answers}")
+        data = yaml.safe_load(_fixture(name).read_text())
+        for block in ("inputs", "outputs", "deployment_context", "generative_media"):
+            data[block] = minimal_system_dict[block] | data.get(block, {})
+        data["influence"] = dict.fromkeys(Influence.model_fields, "no")
+        complete.write_text(yaml.safe_dump(data))
         result = _run("screen", str(complete), "--fail-on", "red")
         assert result.returncode == 0, result.stderr
 

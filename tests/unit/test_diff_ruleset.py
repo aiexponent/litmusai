@@ -44,6 +44,26 @@ def runner() -> CliRunner:
     return CliRunner()
 
 
+def test_json_output_escapes_what_a_terminal_could_act_on(
+    runner: CliRunner, reference_data: dict, tmp_path: Path
+) -> None:
+    text = "a\x9b2J\u202eb\x7f\x1b[2J \u00fc"
+    reference_data["rules"][0]["description"] = text
+    other = tmp_path / "other.json"
+    other.write_text(json.dumps(reference_data))
+    args = ["diff-ruleset", str(DEFAULT_RULESET_PATH), str(other), "--format", "json"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 1
+    assert all(char == "\n" or " " <= char <= "~" for char in result.stdout)
+    assert json.loads(result.stdout)["modified_rules"][0]["changes"][0]["new"] == text
+
+
+def test_help_gives_the_exit_codes(runner: CliRunner) -> None:
+    text = " ".join(runner.invoke(app, ["diff-ruleset", "--help"]).stdout.split())
+    assert "report structural changes. Exits 1 when they differ." in text
+    assert "0 the rulesets are the same; 1 the rulesets differ; 2 error" in text
+
+
 def _ruleset_with(reference_data: dict, **overrides: object) -> Ruleset:
     """Build a Ruleset from reference data with arbitrary top-level overrides."""
     data = deepcopy(reference_data)

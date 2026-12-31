@@ -67,6 +67,9 @@ def _hashable_view(system: SystemDescription, report_version: str) -> dict[str, 
     return dump
 
 
+_MISMATCH = "MISMATCH: the declared input does not match the hash in the report."
+
+
 @app.command()
 def verify(
     report_path: Path = typer.Argument(..., help="Path to a LitmusAI JSON report.", readable=False),
@@ -76,7 +79,10 @@ def verify(
         readable=False,
     ),
 ) -> None:
-    """Verify a screening report's input hash has not been tampered with."""
+    """Check the declared input against the hash in the report.
+
+    Does not cover the verdict or the ruleset.
+    """
     loaded = load_report(report_path)
     stored_hash = loaded.report.input_hash_sha256
     report_version = loaded.report.report_version
@@ -85,11 +91,11 @@ def verify(
         # Hash the validated declaration, exactly as `litmus screen` does, so a
         # file that leaves optional fields at their defaults verifies. Hashing
         # the raw YAML made every file without the generative_media block read
-        # as tampered from 1.1.0 (fixed in 1.1.1).
+        # as changed from 1.1.0 (fixed in 1.1.1).
         system = load_declaration(system_path).system
         view = _hashable_view(system, report_version)
         if view is None:
-            typer.echo("TAMPERED: input hash does not match.", err=True)
+            typer.echo(_MISMATCH, err=True)
             typer.echo(
                 f"  The report (version {report_version}) was written before some "
                 f"fields of {plain(system_path)} existed (generative_media and the Article "
@@ -107,7 +113,7 @@ def verify(
         if loaded.report.summary.screening_status is not None:
             typer.echo(status_sentence(loaded.report))
         raise typer.Exit(code=ExitCode.OK)
-    typer.echo("TAMPERED: input hash does not match.", err=True)
+    typer.echo(_MISMATCH, err=True)
     typer.echo(f"  Stored:   {stored_hash}", err=True)
     typer.echo(f"  Computed: {computed_hash}", err=True)
     raise typer.Exit(code=ExitCode.HASH_MISMATCH)
