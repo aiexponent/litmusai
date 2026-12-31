@@ -248,6 +248,8 @@ class TestKeysThatCouldHideAnAnswer:
             "outputs: {\n  'other':\n  'emotion_inferences: true'\n}",
             "outputs: {\n    individual_scores: false,\n  other:\n    emotion_inferences:true\n}",
             'outputs:\n  ? !!str\n# c\n      other\n  : "x\n      emotion_inferences: true"',
+            "outputs:\n  !!str other:\n    emotion_inferences:true",
+            "outputs:\n  ? other\n  :\n    emotion_inferences:true",
             'outputs:\n  !!str other: "x\n        emotion_inferences: true"',
             'outputs:\n  ? !!str\n      other\n  : "x\n      emotion_inferences: true"',
         ],
@@ -267,6 +269,8 @@ class TestKeysThatCouldHideAnAnswer:
             "below its key, quoted",
             "below a key further left",
             "comment after the tag",
+            "below a tagged key",
+            "below an explicit key",
             "tag before the key",
             "tag above the key",
         ],
@@ -304,8 +308,8 @@ class TestKeysThatCouldHideAnAnswer:
         text = BASE.replace("Counts visitors.", '"Counts\n\n  visitors."').replace(
             "  emotion_inferences: true", "  other: |\n    emotion_inferences: true\n"
         )
-        text += "mitigations:\n- 'one\n  two'\ninputs:\n  other: one\n    two\n"
-        text += "scope: {role: both,\n  remote_identification: yes}\nmetadata: {owner:\n  }\n"
+        text += "mitigations:\n- 'one\n  two'\ndeployment_context:\n  other:\n    one\n    two\n"
+        text += "scope: {role: both,\n  remote_identification: yes}\nmetadata: {owner:\n  ''}\n? inputs\n: ? other\n  : x\n"
         system = load_declaration(write(tmp_path, text)).system
         assert system.purpose == "Counts\nvisitors."
         assert system.mitigations == ["one two"]

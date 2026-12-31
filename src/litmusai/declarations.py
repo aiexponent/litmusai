@@ -196,10 +196,14 @@ def _swallowed_lines(root: yaml.Node, text: str) -> list[str]:
             pending += [(item, None, limit, braces) for item in node.value]
         elif isinstance(node, yaml.ScalarNode) and node.style not in ("|", ">"):
             first = node.start_mark.line
-            if braces and node.value and key_line is not None and first > key_line:
-                sentence = f"the text on line {first + 1} is read as the value of the key above it"
-                found.append((first, f"{sentence}, inside braces"))
-                continue
+            if node.value and key_line is not None and first > key_line:
+                # After `? key`, a value can follow a colon on the next line.
+                alone = not lines[first][: node.start_mark.column].strip()
+                if braces or (alone and indent(first) <= limit):
+                    where = "inside braces" if braces else "which is not indented further"
+                    sentence = f"the text on line {first + 1} is read as the value of the key above"
+                    found.append((first, f"{sentence}, {where}"))
+                    continue
             for number in range(first + 1, node.end_mark.line + 1):
                 if lines[number].strip() and (braces or indent(number) <= limit):
                     why = "inside braces" if braces else "which is not indented under its key"
