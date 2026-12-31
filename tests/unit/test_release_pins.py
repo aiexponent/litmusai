@@ -180,8 +180,10 @@ def test_guard_detects_a_stale_action_ref(
 
 
 def test_a_ref_in_a_sentence_passes(guard: ModuleType, version: str) -> None:
-    for after in (".", ",", ";", " |", "</code>", "`", ":", "!", "?", "]", "**"):
+    for after in (".", ",", ";", " |", "</code>", "`", ":", "!", "?", "]", "**", ")"):
         assert guard.check_refs("x.md", f"litmusai-screen@v{version}{after}", version) == []
+    for other in (f"v{version}+build", f"v{version}~1", "$TAG", "${{ env.TAG }}", "*"):
+        assert len(guard.check_refs("x.md", f"litmusai-screen@{other} ", version)) == 1
 
 
 @pytest.mark.parametrize("named", ["litmus-screener == 1.2.1", "litmus_screener~=1.2.1"])

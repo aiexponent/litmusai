@@ -25,7 +25,7 @@ INSTALL_ENV = "LITMUS_PACKAGE: ${{ inputs.package }}"
 _INSTALL_WORD = re.compile(r"\binstall\b")
 _PACKAGE_NAME = re.compile(r"litmus[-_]screener", re.IGNORECASE)
 _PACKAGE_REF = re.compile(rf"{_PACKAGE_NAME.pattern}\s*[=~]=\s*([0-9][0-9A-Za-z.]*)", re.IGNORECASE)
-_ACTION_REF = re.compile(r"litmusai-screen@([\w./-]+)")
+_ACTION_REF = re.compile(r"litmusai-screen@([^\s`'\"<|,;]+)")
 
 
 def project_version(root: Path) -> str:
@@ -64,10 +64,11 @@ def check_action(action_text: str, version: str) -> list[str]:
 
 def check_refs(name: PurePosixPath | str, text: str, version: str) -> list[str]:
     """Every `litmusai-screen@<ref>` must name this release."""
+    refs = [ref.rstrip(".:!?)]*") for ref in _ACTION_REF.findall(text)]
     return [
         f"{name}: the Action is pinned to @{ref}, expected @v{version}."
-        for ref in _ACTION_REF.findall(text)
-        if ref.rstrip(".") != f"v{version}"
+        for ref in refs
+        if ref != f"v{version}"
     ]
 
 
