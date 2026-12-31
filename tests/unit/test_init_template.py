@@ -10,7 +10,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
 import yaml
 
 from litmusai.cli.commands.init import _TEMPLATE
@@ -62,11 +61,6 @@ def test_template_says_when_the_screen_is_incomplete() -> None:
     assert "the screen is then incomplete, which is not a pass" in text
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="The README copy of the template is updated with the other 1.3.0 documentation. "
-    "strict: this fails, and the marker must go, as soon as the two match again.",
-)
 def test_readme_shows_the_template_byte_for_byte() -> None:
     text = README.read_text(encoding="utf-8")
     match = re.search(r"This is what `litmus init` writes.*?```yaml\n(.*?)```", text, re.S)
