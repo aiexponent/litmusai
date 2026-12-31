@@ -8,6 +8,7 @@ NFR-8 gate.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from copy import deepcopy
 from datetime import UTC, datetime
@@ -16,6 +17,10 @@ from typing import Any
 
 import pytest
 import yaml
+
+# On GitHub Actions these make Typer print help in colour. It reads them once, on import.
+for _variable in ("GITHUB_ACTIONS", "FORCE_COLOR", "PY_COLORS"):
+    os.environ.pop(_variable, None)
 
 
 @pytest.fixture(autouse=True)

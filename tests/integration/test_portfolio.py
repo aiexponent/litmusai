@@ -219,7 +219,11 @@ class TestNoReportWritten:
         assert "No report" not in result.stderr
 
 
-@pytest.mark.parametrize("columns", ["1", "20", "40", "47", "48", "60", "80", "120"])
+# Rich keeps one column free on some Windows consoles.
+_NARROWEST = "49" if sys.platform == "win32" else "48"
+
+
+@pytest.mark.parametrize("columns", ["2", "20", "40", "47", _NARROWEST, "60", "80", "120"])
 def test_width(columns: str, folder: Path, declare: Declare) -> None:
     """A status or a verdict is never cut off."""
     declare("systems/open.yaml", {"influence": None, "name": "N" * 40})
@@ -238,6 +242,7 @@ def test_width(columns: str, folder: Path, declare: Declare) -> None:
         assert any(line.startswith("bad.yaml: FAILED, not valid YAML") for line in lines)
         return
     assert "FAILED" in result.stdout
+    assert ("N" * 40 in result.stdout) == (int(columns) >= 80), "a whole system name"
     start = next(i for i, line in enumerate(lines) if "INCOMPLETE" in line)
     end = next(i for i, line in enumerate(lines) if i > start and line[:1] in "\u251c\u2514")
     cell = [line.split("\u2502")[4].strip() for line in lines[start:end]]

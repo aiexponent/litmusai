@@ -107,7 +107,7 @@ def _print_files(portfolio: PortfolioReport) -> None:
     table = Table(title="Portfolio Screening", show_lines=True)
     table.add_column("File", style="bold", overflow="fold", min_width=8)
     # Whole system names, unless that would push the verdicts out of a narrow terminal.
-    if console.width >= 80:
+    if console.width >= 79:  # 80, less the one Rich keeps free on some Windows consoles
         table.add_column("System", style="dim", no_wrap=True, max_width=40)
     else:
         table.add_column("System", style="dim", overflow="fold")

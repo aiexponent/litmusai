@@ -577,7 +577,7 @@ class TestNoUnqualifiedClear:
         assert " INCOMPLETE " in rows["open.yaml"]
         assert " COMPLETE " in rows["done.yaml"]
 
-    @pytest.mark.parametrize("columns", ["1", "15", "20", "24", "40", "60", "80"])
+    @pytest.mark.parametrize("columns", ["2", "15", "20", "24", "40", "60", "80"])
     @pytest.mark.parametrize("arguments", [["{}"], ["--describe", "We sort invoices by date."]])
     def test_narrow_terminals(self, columns: str, arguments: list[str], declare: Declare) -> None:
         path = declare("a.yaml", {"influence": None})
@@ -630,6 +630,7 @@ class TestNoUnqualifiedClear:
             assert not green.search(output("debug", path))
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Rich may colour the console without codes")
 def test_no_green_in_a_real_terminal() -> None:
     """Rich colours quoted text green by itself unless it is told not to."""
     result = process("screen", "--describe", TEXTS["clear"], FORCE_COLOR="1", TERM="xterm")
