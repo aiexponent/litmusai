@@ -5,7 +5,9 @@ All notable changes to LitmusAI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.3.0] - Unreleased
+
+> **LitmusAI 1.3.0 ships with reference ruleset `ruleset-2024-1689-v1.2`, unchanged (UNREVIEWED: internal panel authored, no external lawyer review). Apache 2.0, AS IS.** This release closes findings L01 to L12 and L14 to L16 of an independent review of 1.2.1. Exit code 0 from a declaration file now means a complete screen below the threshold. Several changes break existing pipelines: read the migration section of `docs/release-notes-v1.3.0.md` before you upgrade. Verdicts are the same as 1.2.1 on all 175 verification cases.
 
 ### Added
 
@@ -17,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A screen is incomplete when an `influence` question is not answered (`not_sure` is an answer), when `name`, `purpose` or `system_description` is blank or still has the `litmus init` text, or when the ruleset has no rules for one of the ten points. This does not depend on the ruleset in use. Unanswered `scope` questions are listed and do not count.
   - `summary.not_screened` names the points the ruleset has no rules for. The terminal, `debug` and Markdown show `NOT SCREENED` for them. In JSON their `verdict` is still `clear`.
   - Amber and red points carry `declared_facts` and `declaration_line`. The report carries `declaration_path` and the ruleset's `source` and `path`, always relative or a file name.
+  - Read a 1.3 report with 1.3.0. Version 1.2.1 opens one but does not show its screening status.
+- **Exit code 4:** the screen is incomplete. See Changed.
+- A JSON schema for the portfolio report, `portfolio-report.schema.json`, is in the package.
 
 - `litmus export --source-path` gives the declaration that SARIF results point at, for previews and for reports from before 1.3.
 
@@ -32,8 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Every result names the declaration, relative to the repository, and the line of the answer behind it, so code scanning can show it on a pull request.
   - Clear points are no longer results. Their verdicts are in the run property `category_verdicts`, next to `screening_status` and `not_screened`.
   - A screen that is not complete adds one warning, `litmusai/screening-status`, that names what is missing. Previews and reports from before 1.3 get it too.
-- **The Markdown export shows the evidence.** The screening status, the verdict, the ruleset and where it came from are at the top, then what is still open. Every amber or red point has a section with its rationale, rules, citations, declared facts, open questions and next steps. Text from a declaration or a ruleset prints as written and cannot add a line, a heading or a table row.
-- **`litmus portfolio` accounts for every file and exits 2 when one cannot be screened.** It used to exit 0 and leave the file out of the JSON.
+- **The Markdown export shows the evidence.** The screening status, the verdict, the ruleset and where it came from are at the top, then what is still open. Every amber or red point has a section with its rationale, rules, citations, declared facts, open questions and next steps. Text from a declaration or a ruleset prints as written and cannot add a line, a heading or a table row. The layout is new, so a script that reads the Markdown may need a change.
+- **`litmus portfolio` accounts for every file and exits 2 when one cannot be screened.** It used to exit 0 and leave the file out of the JSON. A YAML file in the folder that is not a declaration counts as a file that cannot be screened, and so does a link whose target is gone.
   - `--output` writes an object, no longer an array: `portfolio_version`, the `ruleset` used, `counts`, and one entry in `files` for every file, with its `path`, a `status` of `screened` or `error`, and the `report` or the `error`. Read `.files[].report` where you read `.[]`. The schema is in the package as `portfolio-report.schema.json`.
   - The table has a Status column, and the totals follow it. Files are in order of name.
   - The help text says that subfolders are not scanned and that the command applies no threshold.
@@ -69,13 +74,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A declaration that uses a YAML anchor or alias (`&name`, `*name`) is refused** with exit code 2, and the error names the line. An alias named like an answer, such as `*true`, could stand for the opposite. Write the fields out in full, and put quotes around text that starts with `&` or `*`.
 - The GitHub Action accepts a `ruleset` path with spaces, and an input value can no longer add options to the command.
 - The GitHub Action no longer imports Python files from the repository it screens.
-- **A declaration is refused when its YAML shows one thing and says another,** with exit code 2 and the line: a value that runs over lines not indented under its key, a value inside braces that is not on the line of its key, a line break other than LF or CRLF, a `!!binary` value, a `!!null` tag on text, or a type tag on a block or a list. Each could hide an answer.
+- **A declaration is refused when its YAML shows one thing and says another,** with exit code 2 and the line: a value that runs over lines not indented under its key, a value inside braces that is not on the line of its key, a line break other than LF or CRLF, a key that is a block or a list, a `!!binary` value, a `!!null` tag on text, or a type tag on a block or a list. Each could hide an answer.
 - **A ruleset that repeats a JSON key is refused** with exit code 2, and the error names the key and the rule. Earlier versions kept the last of the two, so a second `expression` could switch a rule off.
 - A custom ruleset without a signature block is labelled "custom ruleset, no signature block". Earlier versions said it was authored by the AiExponent panel.
 - **`litmus use-ruleset` now takes effect.** `screen`, `portfolio`, `ruleset-info` and `--version` all use the same order: `--ruleset`, then the saved selection, then the bundled ruleset. Up to 1.2.1 only `--version` read the saved selection. A selection you saved with an earlier version takes effect when you upgrade; run `litmus use-ruleset --reset` to remove it.
 - A saved ruleset that is missing or not valid stops the command with exit code 2 and names `litmus use-ruleset --reset`. `--version` used to fall back to the bundled ruleset without saying so.
 - **A rule that cannot be evaluated is an error, never "did not fire".** Every rule expression is parsed and tried when a ruleset loads, so `verify-ruleset`, `use-ruleset`, `ruleset-info`, `diff-ruleset` and `--ruleset` all refuse a broken ruleset with exit code 2 and name the rule. Earlier versions skipped the rule, and its point could come back clear.
 - `contains()` and `starts_with()` are false when an optional text field is empty. Earlier versions treated this as an evaluation error.
+
+### Documentation
+
+- The README quick start goes from install to a complete screen and shows an incomplete one on the way. Its output is that of 1.3.0. It no longer screens the untouched `litmus init` starter as if that were a result. The terminal image, which showed output no release printed, is gone.
+- The exit code table has all five codes and the three cases in which exit 0 means less, in the README, `docs/ci-integration.md` and the Action's README.
+- The README gives both quick-screen figures from the 175-case test: 27 of the 51 expected prohibitions came back clear on the point tested, and in 22 of those 27 the overall verdict was clear too.
+- The README says that 172 of the 175 test declarations leave an `influence` question unanswered, so 1.3.0 reports them as incomplete.
+- Two statements about the Regulation are corrected. The prohibitions in Article 5 have applied since 2 February 2025, and the penalty rules since 2 August 2025. The fine is up to EUR 35 000 000 or, for an undertaking, up to 7% of total worldwide annual turnover, whichever is higher, and for SMEs whichever is lower (Art. 99(3) and 99(6)).
+- `docs/ruleset-authoring.md` says that a ruleset needs rules for all ten points, and that a rule which can never give red or amber still counts as covering its point.
+
+### Known limits
+
+- The quick screen (`--describe`) infers what it did in 1.2.1. It is labelled a preview, and it still misses systems described in words its keyword list does not hold.
+- `not_sure` counts as an answer, so a screen can be complete and AMBER, and exit 0 under the default `--fail-on red`.
+- Text inside a text field, such as `other: "dashboard, emotion_inferences: true"`, is a note. It is not read as an answer.
+- A signature block in a custom ruleset is not checked.
+- Accuracy on systems outside the 175 test cases has not been measured.
 
 ## [1.2.1] - 2026-11-03
 
