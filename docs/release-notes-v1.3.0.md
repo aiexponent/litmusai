@@ -214,6 +214,8 @@ incomplete systems/old.yaml
 
 ### Runs that now exit 2
 
+**A command line without a command.** With typer 0.18 to 0.23 and click 8.1, `litmus ./system.yaml` or `litmus` alone printed the help and exited `0`. Write `litmus screen ./system.yaml`.
+
 **A typing error or unsupported value in `--fail-on`.** `redd`, `high` and the like exited `0` in 1.2.1. Use `red`, `amber` or `none`, in any letter case.
 
 **A path together with `--describe`.** Pass one or the other. A script that passed both was screening the text and ignoring the file.
