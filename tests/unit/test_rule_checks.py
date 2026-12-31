@@ -22,6 +22,24 @@ from litmusai.models.ruleset import _PROBES
 SIGNED_FIXTURE = Path(__file__).parents[1] / "fixtures" / "rulesets" / "acme-corp-signed-v1.0.json"
 
 
+@pytest.mark.parametrize("operator", ["==", "!="])
+@pytest.mark.parametrize(
+    "field", ["influence.exploits_vulnerability", "scope.remote_identification"]
+)
+@pytest.mark.parametrize("value", ["true", "false"])
+def test_a_text_answer_against_true_or_false_is_refused(
+    field: str, operator: str, value: str
+) -> None:
+    for expression in (
+        f"system.{field} {operator} {value}",
+        f"system.inputs.biometric == true and ({value} {operator} (system.{field}))",
+    ):
+        with pytest.raises(ValidationError, match="holds a text answer") as caught:
+            Ruleset.model_validate(ruleset_with("system.inputs.biometric", expression))
+        assert f"rule rule_1: 'system.{field}'" in str(caught.value)
+    Ruleset.model_validate(ruleset_with(f'(system.{field} {operator} "yes") == {value}'))
+
+
 def ruleset_with(*expressions: str) -> dict[str, Any]:
     return {
         "ruleset_version": "test",

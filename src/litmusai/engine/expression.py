@@ -500,6 +500,24 @@ _SYSTEM_FUNCTIONS = {
 }
 
 
+_TEXT_ANSWERS = ("system.influence.", "system.scope.")
+
+
+def _check_answer_type(node: BinaryOp) -> None:
+    """Refuse `system.influence.x == true`: the answers are text, so it is never true."""
+    for field, other in ((node.left, node.right), (node.right, node.left)):
+        if (
+            isinstance(field, FieldAccess)
+            and field.path.startswith(_TEXT_ANSWERS)
+            and isinstance(other, BoolLiteral)
+        ):
+            value = "true" if other.value else "false"
+            raise ExpressionError(
+                f"{field.path!r} holds a text answer, so it never equals {value}. "
+                'Compare it with text, such as "yes" or "no"'
+            )
+
+
 def _is_system(node: ASTNode) -> bool:
     return isinstance(node, FieldAccess) and node.path == "system"
 
@@ -517,6 +535,8 @@ def _check_node(node: ASTNode, ctx: dict[str, Any]) -> Any:
 
     if isinstance(node, BinaryOp):
         left, right = _check_node(node.left, ctx), _check_node(node.right, ctx)
+        if node.op in ("==", "!="):
+            _check_answer_type(node)
         if node.op == "and":
             return bool(left and right)
         if node.op == "or":
