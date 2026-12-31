@@ -195,13 +195,22 @@ runs:
           case "$mode:$verdict" in
             red:clear | red:amber | amber:clear) ;;
             red:red | amber:red | amber:amber)
-              echo "::error::LitmusAI: the report verdict is \"$verdict\" and meets the threshold."
               rc=1
               ;;
             *)
               echo "::error::LitmusAI: the report has no verdict this Action can read."
               rc=2
               ;;
+          esac
+        fi
+
+        # Before the status, so that an incomplete red still says that it is red.
+        if [ "$rc" -eq 1 ]; then
+          case "$verdict" in
+            red | amber)
+              echo "::error::LitmusAI: the verdict is \"$verdict\" and meets the fail-on threshold. Get legal review before deployment."
+              ;;
+            *) echo "::error::LitmusAI: the report has no verdict this Action can read." ;;
           esac
         fi
 

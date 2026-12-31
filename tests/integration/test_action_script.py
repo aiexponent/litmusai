@@ -27,6 +27,10 @@ NONE_WARNING = (
     '::warning::LitmusAI: screening status is "{status}". This is not a pass. '
     "The job did not fail because fail-on is none."
 )
+VERDICT_ERROR = (
+    '::error::LitmusAI: the verdict is "{verdict}" and meets the fail-on threshold. '
+    "Get legal review before deployment."
+)
 GATE_ERROR = (
     '::error::LitmusAI: screening status is "{status}". This job accepts only "complete". '
     "See the report for what is missing."
@@ -172,6 +176,39 @@ def test_threshold_met_keeps_exit_1(
     assert run.code == 1, run.log
     assert run.outputs["verdict"] == "red"
     assert run.outputs["report-path"] == "litmusai-report.sarif"
+    assert _commands(run.log) == [VERDICT_ERROR.format(verdict="red")]
+
+
+def test_an_incomplete_red_says_first_that_it_is_red(
+    action: Callable[..., Run], declare: Callable[..., Path]
+) -> None:
+    changes = {
+        "outputs.emotion_inferences": True,
+        "deployment_context.workplace": True,
+        "inputs": None,
+    }
+
+    run = action(str(declare("red.yaml", changes)))
+
+    assert run.code == 1, run.log
+    assert _commands(run.log) == [
+        VERDICT_ERROR.format(verdict="red"),
+        GATE_ERROR.format(status="incomplete"),
+    ]
+
+
+def test_the_verdict_error_holds_no_text_from_the_report(
+    action: Callable[..., Run], tmp_path: Path
+) -> None:
+    report = '{"summary": {"overall_verdict": "red\\n::error::x", "screening_status": "complete"}}'
+    shim = _shim(tmp_path, f"printf '%s' '{report}' > litmusai-report.json\nexit 1")
+
+    run = action("system.yaml", shim=shim)
+
+    assert run.code == 1, run.log
+    assert _commands(run.log) == [
+        "::error::LitmusAI: the report has no verdict this Action can read."
+    ]
 
 
 @pytest.mark.parametrize(
@@ -296,6 +333,7 @@ def test_a_verdict_at_the_threshold_cannot_end_0(
     run = action("system.yaml", shim=shim, fail_on=fail_on)
 
     assert run.code == 1, run.log
+    assert _commands(run.log) == [VERDICT_ERROR.format(verdict=verdict)]
 
 
 def test_a_saved_ruleset_is_named_and_warned_about(
