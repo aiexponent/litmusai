@@ -35,9 +35,36 @@ def plain(text: object) -> str:
     return " ".join("".join(kept).split())
 
 
+# Letters and symbols that print as empty space: Hangul fillers, the empty braille
+# pattern and the null notehead.
+_PRINTS_AS_SPACE = frozenset("\u115f\u1160\u3164\uffa0\u2800\U0001d159")
+
+
+def _never_shows(char: str) -> bool:
+    """The marks that Unicode lists as ignorable by default, such as variation selectors."""
+    code = ord(char)
+    return (
+        code in (0x034F, 0x17B4, 0x17B5)
+        or 0x180B <= code <= 0x180F
+        or 0xFE00 <= code <= 0xFE0F
+        or 0xE0000 <= code <= 0xE0FFF
+    )
+
+
+def visible(text: object) -> str:
+    """`plain`, without what prints as empty space. Empty when a reader would see nothing.
+
+    A text needs a letter, a number, a sign or a symbol: marks have nothing to stand
+    on alone, and private or unassigned characters have no agreed look.
+    """
+    spaced = (" " if c in _PRINTS_AS_SPACE else c for c in str(text) if not _never_shows(c))
+    shown = plain("".join(spaced))
+    return shown if any(unicodedata.category(char)[0] in "LNPS" for char in shown) else ""
+
+
 def readable_name(name: str) -> str:
     """A signer name to print. A name of invisible characters would print as nothing."""
-    return plain(name) or "(no readable name)"
+    return plain(name) if visible(name) else "(no readable name)"
 
 
 def provenance_label(

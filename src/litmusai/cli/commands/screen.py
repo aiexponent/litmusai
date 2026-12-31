@@ -24,7 +24,7 @@ from litmusai.models.report import ScreeningReport
 from litmusai.models.system import SystemDescription
 from litmusai.rulesets import ResolvedRuleset, resolve_ruleset
 from litmusai.status import quiet_status
-from litmusai.wording import plain
+from litmusai.wording import plain, visible
 
 
 def _check_one_input(path: Path | None, describe: str | None) -> None:
@@ -34,7 +34,7 @@ def _check_one_input(path: Path | None, describe: str | None) -> None:
             "a file and --describe were both given",
             "pass a file or --describe, not both.",
         )
-    if path is None and not plain(describe or ""):
+    if path is None and not visible(describe or ""):
         raise InputError(
             "in options",
             "there is nothing to screen",
