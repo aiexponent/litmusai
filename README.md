@@ -9,7 +9,7 @@
   <p align="center">
     <a href="https://pypi.org/project/litmus-screener/"><img src="https://img.shields.io/pypi/v/litmus-screener.svg?style=flat-square&color=0D5463" alt="PyPI"></a>
     <a href="https://github.com/aiexponent/litmusai/actions"><img src="https://img.shields.io/github/actions/workflow/status/aiexponent/litmusai/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-0D5463.svg?style=flat-square" alt="License: Apache 2.0"></a>
+    <a href="https://github.com/aiexponent/litmusai/blob/v1.3.0/LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-0D5463.svg?style=flat-square" alt="License: Apache 2.0"></a>
     <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.11%2B-0D5463.svg?style=flat-square" alt="Python 3.11+"></a>
     <a href="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32024R1689"><img src="https://img.shields.io/badge/EU%20AI%20Act-Article%205-0D5463.svg?style=flat-square" alt="EU AI Act Article 5"></a>
     <a href="#privacy"><img src="https://img.shields.io/badge/telemetry-zero-0B7A4B.svg?style=flat-square" alt="Zero telemetry"></a>
@@ -21,7 +21,7 @@
 
 > **LitmusAI 1.3.0 ships with the AiExponent reference ruleset `ruleset-2024-1689-v1.2` (UNREVIEWED: internal panel authored, no external lawyer review). Apache 2.0, AS IS.**
 >
-> Reports and portfolio output carry a format version. 1.3.0 changes the exit codes, the portfolio format and the SARIF results; the [migration notes](docs/release-notes-v1.3.0.md#migration) list each change. The reference ruleset has been authored and reviewed by an internal AiExponent panel (six engineering + governance roles) but has **not** been reviewed by a qualified EU AI Act practising lawyer. Every screening report carries this disclosure. If you need lawyer-reviewed rules, supply your own ruleset; see [`docs/ruleset-authoring.md`](docs/ruleset-authoring.md). LitmusAI does not check the review.
+> Reports and portfolio output carry a format version. 1.3.0 changes the exit codes, the portfolio format and the SARIF results; the [migration notes](https://github.com/aiexponent/litmusai/blob/v1.3.0/docs/release-notes-v1.3.0.md#migration) list each change. The reference ruleset has been authored and reviewed by an internal AiExponent panel (six engineering + governance roles) but has **not** been reviewed by a qualified EU AI Act practising lawyer. Every screening report carries this disclosure. If you need lawyer-reviewed rules, supply your own ruleset; see [`docs/ruleset-authoring.md`](https://github.com/aiexponent/litmusai/blob/v1.3.0/docs/ruleset-authoring.md). LitmusAI does not check the review.
 >
 > The legal-review status is not tied to a version number. `litmus --version` prints `ruleset_legal_status: REVIEW DECLARED` when the active ruleset carries a signature block, and `UNREVIEWED` when it does not. "Review declared" means the ruleset file contains a signature block naming a signer and a date. LitmusAI checks that the block is well formed. It does not check the signature, who the signer is, whether they are qualified, or whether they reviewed the rules. Confirm those with the signer before you rely on the ruleset. Tracked under [Legal review status](#legal-review-status) below.
 
@@ -45,7 +45,7 @@ Built by [AI Exponent LLC](https://aiexponent.com). Apache 2.0. Runs entirely of
 
 ## Quick Start
 
-> **Upgrading from 1.2.1 or earlier?** From a declaration file under `--fail-on red` or `amber`, exit code `0` now means a complete screen below the threshold. Exit code `4` is new: the screen is incomplete. Expect most existing files to be incomplete at first: 172 of our own 175 test files are. State every fact and answer all five influence questions. If you do not know an influence answer, write `not_sure`, not `no`. Some runs that passed before will stop with `1`, `2` or `4`. Read the [migration notes](docs/release-notes-v1.3.0.md#migration) before you upgrade a pipeline. Releases 1.0.0 to 1.2.1 could exit `0` on a screen that was not complete. The release notes say how.
+> **Upgrading from 1.2.1 or earlier?** From a declaration file under `--fail-on red` or `amber`, exit code `0` now means a complete screen below the threshold. Exit code `4` is new: the screen is incomplete. Expect most existing files to be incomplete at first: 172 of our own 175 test files are. State every fact and answer all five influence questions. If you do not know an influence answer, write `not_sure`, not `no`. Some runs that passed before will stop with `1`, `2` or `4`. Read the [migration notes](https://github.com/aiexponent/litmusai/blob/v1.3.0/docs/release-notes-v1.3.0.md#migration) before you upgrade a pipeline. Releases 1.0.0 to 1.2.1 could exit `0` on a screen that was not complete. The release notes say how.
 >
 > **Limits that remain in 1.3.0:**
 >
@@ -319,7 +319,7 @@ graph TB
 
 - **All ten Article 5 points**: The reference ruleset has rules for every prohibited practice under Article 5(1), points (a) to (h) plus (ba) and (bb) from Regulation (EU) 2026/1744. A report run before 2 December 2026 says that the two new points apply from that date. How well each point is detected is measured, and limited; see [Known limits](#known-limits).
 - **Deterministic by Design**: Same input + same ruleset = the same verdicts and the same input hash. The test suite runs on Linux, macOS and Windows.
-- **Zero Network Calls (NFR-8)**: 100% offline execution. No telemetry, no telemetry pings, no crash reports. Your architecture and prompts never leave your local machine (enforced in CI via `pytest-socket`).
+- **Zero Network Calls**: 100% offline execution. No telemetry, no telemetry pings, no crash reports. Your architecture and prompts never leave your local machine (the CI tests run with network access disabled).
 - **Input hash on every report**: Each report carries a canonical RFC 8785 SHA-256 digest of the declared input. `litmus verify <report>` checks the declared input against the hash in the report. It does not cover the verdict or the ruleset.
 - **Bring-Your-Own-Ruleset (BYO)**: Legal counsel can author and distribute custom rulesets. Pass the file with `--ruleset` for one run, or save it with `litmus use-ruleset`. The saved selection applies to every command until you run `litmus use-ruleset --reset`, and every run prints the ruleset and where it came from. If the file has a signature block, reports then show "review declared, identity unverified" with the declared signer. LitmusAI checks that the block is well formed. It does not check the signature, the signer or the review. A custom ruleset needs rules for all ten points, or the screen is incomplete.
 - **Multi-Format Export**: Native support for rich console output, machine-readable JSON, Markdown documentation, and SARIF 2.1.0.
@@ -345,7 +345,7 @@ graph TB
 
 ## Known limits
 
-LitmusAI screens what a `system.yaml` declares, and a rule can only use a field that exists. A blind test screens 175 worked examples from the European Commission's Guidelines on prohibited AI practices (C(2025) 5052) and the recitals of Regulation (EU) 2026/1744, with expected answers written before any run by a tester who never saw the rules. The cases, the expected answers, the scripts, the scorecards and a [report](verification/REPORT.md) giving the cause of every miss and false alarm are in [`verification/`](verification/), and anyone can re-run them with `verification/run.sh`.
+LitmusAI screens what a `system.yaml` declares, and a rule can only use a field that exists. A blind test screens 175 worked examples from the European Commission's Guidelines on prohibited AI practices (C(2025) 5052) and the recitals of Regulation (EU) 2026/1744, with expected answers written before any run by a tester who never saw the rules. The cases, the expected answers, the scripts, the scorecards and a [report](https://github.com/aiexponent/litmusai/blob/v1.3.0/verification/REPORT.md) giving the cause of every miss and false alarm are in [`verification/`](https://github.com/aiexponent/litmusai/tree/v1.3.0/verification/), and anyone can re-run them with `verification/run.sh`.
 
 The table is the 1.2.0 run. 1.3.0 gives the same verdicts on all 175, and reports 172 of them as INCOMPLETE.
 
@@ -363,6 +363,7 @@ The 1.2.0 run used the tester's answers to the new `influence` and `scope` quest
 
 What this means in practice:
 
+- **A stored JSON report can be edited by hand.** Treat a report as a record of a run, and run `litmus screen` again when it matters: `litmus verify` checks only the declared input against the hash.
 - **Answer the `influence` questions.** A file that leaves them at `not_answered` keeps the 1.1 verdict on points (a) and (b), which missed 6 of 7 expected prohibitions there, and reports low confidence. From 1.3.0 the screen is also INCOMPLETE.
 - **Exceptions:** facts that take a system outside a point clear it; exceptions that need evidence (human assessment, medical or safety reasons, dataset labelling, the (h)(i) to (iii) objectives) give AMBER for a reviewer. Most of the 29 over-cautious results are of this kind.
 - **Still not modelled in 1.2.0** (the 9 false alarms): accidental generation, emergency medical use and the red-teaming defence for (ba) and (bb); relevance and proportionality under sectoral law for (c); emotion recognition used only for a person's own training. A RED on those needs a reviewer.
@@ -545,7 +546,7 @@ metadata:
 <details>
   <summary><b>View SARIF 2.1.0 Output</b></summary>
 
-Made by litmus-screener 1.3.0 from [`examples/example-red.yaml`](examples/example-red.yaml), a file in the repository that pip does not install. From a clone of the repository: `litmus screen examples/example-red.yaml -o red.json` (exits `1`, because the verdict is RED), then `litmus export red.json -o red.sarif --format sarif`. Two things are left out here to keep it short: the other nine entries under `rules`, and the `disclaimers` list under `properties`. Only amber and red points become results, and each result names the file and the line of the answer behind it.
+Made by litmus-screener 1.3.0 from [`examples/example-red.yaml`](https://github.com/aiexponent/litmusai/blob/v1.3.0/examples/example-red.yaml), a file in the repository that pip does not install. From a clone of the repository: `litmus screen examples/example-red.yaml -o red.json` (exits `1`, because the verdict is RED), then `litmus export red.json -o red.sarif --format sarif`. Two things are left out here to keep it short: the other nine entries under `rules`, and the `disclaimers` list under `properties`. Only amber and red points become results, and each result names the file and the line of the answer behind it.
 
 ```json
 {
@@ -659,7 +660,7 @@ The step fails unless the screening status is `complete`. When the verdict meets
 ::error::LitmusAI: the verdict is "red" and meets the fail-on threshold. Get legal review before deployment.
 ```
 
-This workflow writes a JSON report and uploads nothing. To show results in GitHub code scanning, use the SARIF workflow in the [CI/CD Integration Guide](docs/ci-integration.md#sarif-for-github-code-scanning), which adds `output-format: sarif`, an upload step and the `security-events: write` permission. The guide also lists the inputs and outputs.
+This workflow writes a JSON report and uploads nothing. To show results in GitHub code scanning, use the SARIF workflow in the [CI/CD Integration Guide](https://github.com/aiexponent/litmusai/blob/v1.3.0/docs/ci-integration.md#sarif-for-github-code-scanning), which adds `output-format: sarif`, an upload step and the `security-events: write` permission. The guide also lists the inputs and outputs.
 
 ### Exit Code Contract
 
@@ -706,10 +707,10 @@ Each command picks its ruleset in the same order: the `--ruleset` path, then the
 
 ## Documentation
 
-- [Getting Started Guide](docs/getting-started.md)
-- [Article 5 Statutory Coverage](docs/article-5-coverage.md)
-- [Bring Your Own Ruleset (BYO) Guide](docs/ruleset-authoring.md)
-- [CI/CD Integration Guide](docs/ci-integration.md)
+- [Getting Started Guide](https://github.com/aiexponent/litmusai/blob/v1.3.0/docs/getting-started.md)
+- [Article 5 Statutory Coverage](https://github.com/aiexponent/litmusai/blob/v1.3.0/docs/article-5-coverage.md)
+- [Bring Your Own Ruleset (BYO) Guide](https://github.com/aiexponent/litmusai/blob/v1.3.0/docs/ruleset-authoring.md)
+- [CI/CD Integration Guide](https://github.com/aiexponent/litmusai/blob/v1.3.0/docs/ci-integration.md)
 
 ---
 
@@ -725,7 +726,7 @@ Each command picks its ruleset in the same order: the `--ruleset` path, then the
 >
 > The package version (`litmusai 1.3.0`) reflects API and CLI stability. The legal-review status rides on the ruleset itself: `litmus --version` prints `ruleset_legal_status: REVIEW DECLARED` when the active ruleset carries a signature block and `UNREVIEWED` when it does not. "Review declared" means the ruleset file contains a signature block naming a signer and a date. LitmusAI checks that the block is well formed. It does not check the signature, who the signer is, whether they are qualified, or whether they reviewed the rules. Confirm those with the signer before you rely on the ruleset. No version number of the reference ruleset implies an external review.
 >
-> If your organisation wants to screen with your lawyer's ruleset, see [`docs/ruleset-authoring.md`](docs/ruleset-authoring.md) for the BYO-ruleset path. An example with a placeholder signature block is in the repository at `tests/fixtures/rulesets/acme-corp-signed-v1.0.json`. It has rules for one point only.
+> If your organisation wants to screen with your lawyer's ruleset, see [`docs/ruleset-authoring.md`](https://github.com/aiexponent/litmusai/blob/v1.3.0/docs/ruleset-authoring.md) for the BYO-ruleset path. An example with a placeholder signature block is in the repository at `tests/fixtures/rulesets/acme-corp-signed-v1.0.json`. It has rules for one point only.
 >
 > Every screening is a screening, not a certification. **Not legal advice. Not a notified body.**
 
@@ -737,13 +738,13 @@ Each command picks its ruleset in the same order: the `--ruleset` path, then the
 
 LitmusAI makes **zero network calls** during screening. No telemetry, no usage analytics, no error reporting. Your prompts, proprietary architecture, and system declarations never leave your local machine.
 
-*Enforced in automated CI via `pytest-socket --disable-socket` (NFR-8).*
+*The CI tests run with network access disabled (`pytest --disable-socket`).*
 
 ---
 
 ## License
 
-Apache 2.0; see [LICENSE](LICENSE).
+Apache 2.0; see [LICENSE](https://github.com/aiexponent/litmusai/blob/v1.3.0/LICENSE).
 
 ---
 

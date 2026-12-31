@@ -236,6 +236,18 @@ def test_a_preview_has_no_missing_facts_and_lists_only_what_it_inferred(tmp_path
     assert report["categories"]["5.1.c"]["confidence"] == "high"
 
 
+def test_a_harmless_preview_does_not_talk_about_missing_facts(tmp_path: Path) -> None:
+    """No keyword sets the safeguards of point (ba), and nobody left them out of a file."""
+    output, exported = tmp_path / "p.json", tmp_path / "p.md"
+    result = litmus("screen", "--describe", "scores loan applicants", "-o", output)
+    point = json.loads(output.read_text("utf-8"))["categories"]["5.1.ba"]
+    assert (point["verdict"], point["confidence"]) == ("clear", "high")
+    assert litmus("export", output, "-f", "markdown", "-o", exported).exit_code == 0
+    for text in (result.output, output.read_text("utf-8"), exported.read_text("utf-8")):
+        assert "the file does not state every fact" not in text
+        assert NOTE not in text
+
+
 def test_a_missing_fact_lowers_the_confidence_of_clear_points_only(declare: Declare) -> None:
     red = {"outputs.emotion_inferences": True, "deployment_context.workplace": True}
     path = declare("a.yaml", red | {"deployment_context.education": None})
