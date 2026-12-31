@@ -22,6 +22,18 @@ from litmusai.rulesets import ResolvedRuleset, selection_is_saved
 from litmusai.status import count_line, point_verdict, results_title, status_block, verdict_lines
 from litmusai.wording import plain
 
+# Outside this range Rich prints nothing at all, or pads every line without end.
+_USABLE_WIDTH = re.compile(r"0*([2-9]|[1-9][0-9]{1,2}|1000)")
+
+
+def _ignore_an_unusable_width() -> None:
+    """Drop such a COLUMNS value, for Typer's help and errors too: they read it as well."""
+    if not _USABLE_WIDTH.fullmatch(os.environ.get("COLUMNS", "80")):
+        del os.environ["COLUMNS"]
+
+
+_ignore_an_unusable_width()
+
 # emoji=False: a name such as "acme :warning:" prints as written. highlight=False:
 # Rich would colour words by itself, green included.
 console = Console(emoji=False, highlight=False)

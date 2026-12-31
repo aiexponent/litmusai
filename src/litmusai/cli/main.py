@@ -18,10 +18,21 @@ from litmusai.rulesets import resolve_ruleset
 from litmusai.wording import SIGNATURE_NOT_CHECKED, plain, readable_name
 
 EXIT_CODES = (
-    "Exit codes: 0 complete, below threshold (not approval); 1 threshold met; 2 error; "
+    "Exit codes: 0 threshold not met (not approval); 1 threshold met; 2 error; "
     "3 verify mismatch; 4 incomplete"
 )
 _ISSUES_URL = "https://github.com/aiexponent/litmusai/issues"
+
+
+def _traceback_without(lines: list[str]) -> str:
+    """The traceback, less the lines that are printed below it anyway."""
+    kept = []
+    for line in traceback.format_exc().splitlines():
+        repeated = next((text for text in lines if line.endswith(text)), None)
+        rest = line if repeated is None else line.removesuffix(repeated).rstrip(": ")
+        if rest or repeated is None:
+            kept.append(rest)
+    return "\n".join(kept)
 
 
 class LitmusGroup(TyperGroup):
@@ -64,7 +75,7 @@ class LitmusGroup(TyperGroup):
 
     def _fail(self, lines: list[str], code: ExitCode) -> None:
         if self.show_traceback:
-            typer.echo(traceback.format_exc(), err=True)
+            typer.echo(_traceback_without(lines), err=True)
         for line in lines:
             typer.echo(line, err=True)
         sys.exit(code)

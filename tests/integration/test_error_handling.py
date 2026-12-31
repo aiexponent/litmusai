@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -263,6 +264,22 @@ class TestOutputs:
         )
 
 
+def test_a_json_file_over_the_limit(tmp_path: Path) -> None:
+    path = tmp_path / "large.json"
+    path.write_text(" " * 10_000_001)
+    outcome = run("verify-ruleset", path)
+    assert_clean_error(outcome, "the file is larger than 10 MB", "check that this is the right")
+    assert len(outcome[2].splitlines()) == 1
+
+
+def test_many_keys_and_one_repeated_do_not_take_long(tmp_path: Path) -> None:
+    path = tmp_path / "keys.json"
+    path.write_text("{" + ",".join(f'"k{i}": 1' for i in range(200_000)) + ', "k199999": 1}')
+    started = time.monotonic()
+    assert_clean_error(run("verify-ruleset", path), "the key 'k199999' is repeated")
+    assert time.monotonic() - started < 10  # counting each key took hours
+
+
 class TestDebugOption:
     def test_traceback_only_with_debug(self, declaration: Path, tmp_path: Path) -> None:
         args = ["screen", declaration, "-o", tmp_path / "no" / "report.json"]
@@ -272,6 +289,17 @@ class TestDebugOption:
         assert debug_run[0] == 2
         assert "Traceback (most recent call last)" in debug_run[2]
         assert plain_run[2] in debug_run[2]
+        for line in plain_run[2].splitlines():
+            assert debug_run[2].count(line) == 1
+
+    def test_debug_repeats_nothing_from_a_chain_of_errors(self, tmp_path: Path) -> None:
+        """A bad ruleset raises one error from another with the same words."""
+        output = tmp_path / "r.json"
+        args = ["screen", "x.yaml", "--ruleset", tmp_path / "gone.json", "-o", output]
+        stderr = run("--debug", *args)[2]
+        assert stderr.count("Error reading") == 1
+        assert stderr.count("No report was written.") == 1
+        assert "RulesetError" in stderr
 
     def test_unexpected_error_exits_two_and_points_to_debug(
         self, declaration: Path, monkeypatch: pytest.MonkeyPatch

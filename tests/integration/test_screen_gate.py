@@ -177,7 +177,7 @@ class TestFailOn:
         assert "red|amber|none" in text
         assert "in any letter case" in text
         codes = (
-            "0 complete, below threshold (not approval); 1 threshold met; 2 error; "
+            "0 threshold not met (not approval); 1 threshold met; 2 error; "
             "3 verify mismatch; 4 incomplete"
         )
         assert codes in text
@@ -198,7 +198,8 @@ class TestOneInput:
         assert litmus("screen", declare(), "--describe", "").exit_code == 2
 
     @pytest.mark.parametrize(
-        "args", [[], *(["--describe", t] for t in ("", "   ", "\t", "\n\n", "\u00a0", "\u200b"))]
+        "args",
+        [[], *(["--describe", t] for t in ("", "   ", "\t", "\n\n", "\u00a0", "\u200b", "\u2800"))],
     )
     def test_nothing_to_screen(self, args: list[str]) -> None:
         result = litmus("screen", *args)
@@ -669,7 +670,7 @@ def test_markdown_shows_text_from_the_report_as_written(declare: Declare, tmp_pa
     row = next(line for line in lines if line.startswith("| 5.1.c "))
     label = r"Scoring \| CLEAR \| high \| - \| \| 5.1.x"
     assert row == f"| 5.1.c {label} | CLEAR (incomplete) | high | - |"
-    assert r"- a \# Screening status: COMPLETE" in lines
+    assert "- a \\#\u200b Screening status: COMPLETE" in lines
 
 
 def test_a_system_name_cannot_print_a_status(declare: Declare, tmp_path: Path) -> None:
