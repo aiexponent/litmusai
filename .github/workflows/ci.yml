@@ -59,6 +59,49 @@ jobs:
           name: coverage
           path: coverage.xml
 
+  dependency-floors:
+    name: Exit codes with ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: the lowest supported versions
+            pins: "."
+            click-for-the-suite: "==8.2.0"
+          - name: the lowest typer and the newest click
+            pins: "^typer=="
+            click-for-the-suite: ">=8.2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # 3.11: the lowest pydantic and PyYAML have no wheels for 3.13.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Select the pins
+        env:
+          PINS: ${{ matrix.pins }}
+        run: grep -v '^#' tests/constraints/lowest.txt | grep "$PINS" | tee "$RUNNER_TEMP/pins.txt"
+      # Without the dev extra, which needs a newer click than the package does.
+      - run: pip install . pytest -c "$RUNNER_TEMP/pins.txt"
+      - run: pip check && pip list
+      - name: Check the exit codes of the installed command
+        run: python -m pytest tests/integration/test_process_exit_codes.py -v
+      # typer.testing needs click 8.2; the dev extra asks for a newer rich and pydantic.
+      - name: Add what the full suite needs
+        env:
+          CLICK: ${{ matrix.click-for-the-suite }}
+        run: |
+          grep -v '^click==' "$RUNNER_TEMP/pins.txt" > "$RUNNER_TEMP/suite.txt" || true
+          pip install pytest-socket hypothesis markdown-it-py "click$CLICK" -c "$RUNNER_TEMP/suite.txt"
+      - run: pip check && pip list
+      # An old typer uses names that a new click calls deprecated. An old pydantic
+      # writes the same JSON schemas in other words; the test job compares them.
+      - name: Run tests (network disabled per NFR-8)
+        run: |
+          python -m pytest tests/ --disable-socket -W ignore::DeprecationWarning \
+            --deselect tests/boundary/test_jsonschema_export.py::test_committed_schema_matches_the_model
+
   license-check:
     name: License Compliance (NFR-9)
     runs-on: ubuntu-latest

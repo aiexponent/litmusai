@@ -1,0 +1,41 @@
+"""L17: a dependency range must not allow versions with which the CLI does not screen."""
+
+from __future__ import annotations
+
+import re
+import tomllib
+from pathlib import Path
+
+import pytest
+from packaging.requirements import Requirement
+from packaging.version import Version
+
+ROOT = Path(__file__).resolve().parents[2]
+PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+DECLARED = {r.name: r for r in map(Requirement, PROJECT["dependencies"])}
+
+# Do not lower one without running every case of tests/integration/test_process_exit_codes.py
+# on each typer release from the new floor, with each click release from its floor.
+# typer 0.12 with click 8.3: no screen runs and `litmus screen` exits 0.
+# typer 0.12 to 0.15 with click 8.2: --help and usage errors crash.
+# typer 0.16.0 to 0.17.4 with click 8.3: `litmus export` without --output exits 0.
+PROVEN = {"typer": "0.18.0", "click": "8.1"}
+
+
+def floor(requirement: Requirement) -> Version:
+    lowest = [Version(s.version) for s in requirement.specifier if s.operator == ">="]
+    assert len(lowest) == 1, f"{requirement} needs one >= bound"
+    return lowest[0]
+
+
+@pytest.mark.parametrize("name", PROVEN)
+def test_floor_is_not_below_the_proven_one(name: str) -> None:
+    assert floor(DECLARED[name]) >= Version(PROVEN[name])
+
+
+def test_ci_installs_the_declared_floors() -> None:
+    text = (ROOT / "tests" / "constraints" / "lowest.txt").read_text(encoding="utf-8")
+    pins = {n: Version(v) for n, v in re.findall(r"^([\w-]+)==(\S+)$", text, re.MULTILINE)}
+    floors = {name: floor(requirement) for name, requirement in DECLARED.items()}
+    floors["structlog"] = max(floors["structlog"], Version("24.1.0"))  # 24.0 was never released
+    assert pins == floors
