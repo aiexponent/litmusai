@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 
 from litmusai.errors import InputError, validation_details
 from litmusai.files import read_text, repository_path
@@ -157,10 +157,11 @@ def _refused_values(root: yaml.Node) -> list[str]:
 
 
 def _swallowed_lines(root: yaml.Node, text: str) -> list[str]:
-    """One sentence for every value that runs over lines not indented under its key.
+    """One sentence for every value that runs over lines which can look like other fields.
 
     PyYAML allows it, so a quote or a missing comma can swallow the answers below it.
-    The indent is that of the line the key is on: the start of a block moves with a type tag.
+    Outside braces, lines that belong to a value are indented further than its key.
+    Inside braces indentation says nothing, so a value there has to end on its line.
     """
     lines = text.split("\n")
 
@@ -169,76 +170,29 @@ def _swallowed_lines(root: yaml.Node, text: str) -> list[str]:
 
     found = []
     visited: set[int] = set()
-    pending = [(root, -1)]  # a node and the indent of the line its key is on
+    pending = [(root, -1, False)]  # a node, how far its key is indented, if it is inside braces
     while pending:
-        node, limit = pending.pop()
+        node, limit, braces = pending.pop()
         if id(node) in visited:
             continue
         visited.add(id(node))
         if isinstance(node, yaml.MappingNode):
-            pending += [(value, indent(key.start_mark.line)) for key, value in node.value]
+            braces = braces or bool(node.flow_style)
+            for key, value in node.value:
+                # With `? key` and `: key` the key starts after the sign. After a type tag
+                # the block can start further left than its keys.
+                column = max(indent(key.start_mark.line), key.start_mark.column)
+                pending.append((value, column, braces))
         elif isinstance(node, yaml.SequenceNode):
-            pending += [(item, limit) for item in node.value]
+            pending += [(item, limit, braces) for item in node.value]
         elif isinstance(node, yaml.ScalarNode) and node.style not in ("|", ">"):
             first = node.start_mark.line
             for number in range(first + 1, node.end_mark.line + 1):
-                if lines[number].strip() and indent(number) <= limit:
+                if lines[number].strip() and (braces or indent(number) <= limit):
+                    why = "inside braces" if braces else "which is not indented under its key"
                     sentence = f"the text from line {first + 1} runs over line {number + 1}"
-                    found.append((first, f"{sentence}, which is not indented under its key"))
+                    found.append((first, f"{sentence}, {why}"))
                     break
-    return _in_file_order(found)
-
-
-def _field_names(model: type[BaseModel]) -> set[str]:
-    names = set(model.model_fields)
-    for info in model.model_fields.values():
-        if isinstance(info.annotation, type) and issubclass(info.annotation, BaseModel):
-            names |= _field_names(info.annotation)
-    return names
-
-
-_NAMES = sorted(_field_names(SystemDescription), key=len, reverse=True)
-_LONG_NAMES = "|".join(name for name in _NAMES if "_" in name)
-_WORDS = "|".join(name for name in _NAMES if "_" not in name)
-# Spaces, blank lines and comments, which YAML allows around a colon.
-_GAP = r"(?:[^\S\n]*(?:\#[^\n]*)?\n)*[^\S\n]*"
-# A field name with a colon after it. A name that is also a common word, such as
-# "education", counts only when an answer and nothing else follows.
-_FIELD_IN_TEXT = re.compile(
-    rf"(?<!\w)(?:(?P<long>{_LONG_NAMES})[\\\"']*{_GAP}:"
-    rf"|(?P<word>{_WORDS})[\\\"']*{_GAP}:{_GAP}(?:!\S*\s+)?[\\\"']*"
-    r"(?i:true|false|yes|no|on|off|y|n|t|f|1|0|not_sure)(?=[\\\"']*\s*(?:[,}\]\#\n]|$)))"
-)
-
-
-def _swallowed_fields(root: yaml.Node, text: str) -> list[str]:
-    """One sentence for every value of more than one line that has a field of the declaration in it.
-
-    Inside braces, or after `? key`, the lines a quote swallows can be indented like any others.
-    Text after `|` or `>` is left alone: those say that text follows.
-    """
-    found = []
-    visited: set[int] = set()
-    pending = [root]
-    while pending:
-        node = pending.pop()
-        if id(node) in visited:
-            continue
-        visited.add(id(node))
-        if isinstance(node, yaml.MappingNode):
-            pending += [value for _, value in node.value]
-        elif isinstance(node, yaml.SequenceNode):
-            pending += node.value
-        elif (
-            isinstance(node, yaml.ScalarNode)
-            and node.style not in ("|", ">")
-            and node.end_mark.line > node.start_mark.line
-        ):
-            field_name = _FIELD_IN_TEXT.search(text, node.start_mark.index, node.end_mark.index)
-            if field_name:
-                name = field_name["long"] or field_name["word"]
-                line = node.start_mark.line + 1
-                found.append((line, f"the text from line {line} has the field '{name}' inside it"))
     return _in_file_order(found)
 
 
@@ -289,15 +243,11 @@ def _parse(context: str, text: str) -> tuple[yaml.Node | None, Any]:
             raise InputError(context, refused[0], fix, refused[1:])
         swallowed = _swallowed_lines(root, text)
         if swallowed:
-            fix = "close the quote or add the missing comma, or indent the text, then run again."
-            raise InputError(context, swallowed[0], fix, swallowed[1:])
-        fields = _swallowed_fields(root, text)
-        if fields:
             fix = (
-                "close the quote or add the missing comma. If the field name is part of the text, "
-                "leave out the colon after it. Then run again."
+                "close the quote or add the missing comma. If it is one text, put it on one line, "
+                "then run again."
             )
-            raise InputError(context, fields[0], fix, fields[1:])
+            raise InputError(context, swallowed[0], fix, swallowed[1:])
         # PyYAML keeps the last of two equal keys, so a second one can hide an answer.
         repeated = _repeated_keys(root)
         if repeated:
