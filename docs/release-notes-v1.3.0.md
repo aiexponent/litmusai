@@ -321,7 +321,7 @@ The lowest supported typer version is 0.18.0 (was 0.12). Installing 1.3.0 upgrad
 
 If a requirements or constraints file pins typer below 0.18.0, raise or remove the pin. With the pin, `pip install litmus-screener==1.3.0` reports a conflict, and without `==1.3.0` pip can install 1.2.1 instead, which has fault L17. Check with `litmus --version`.
 
-If something else installs an older typer later, pip prints an error and installs it all the same. Every `litmus` command then stops with an error and a non-zero exit code.
+If something else installs an older typer later, pip prints an error and installs it all the same. Every `litmus` command then stops with an error and exit code `2`. With typer 0.12.3 or older the error is a Python traceback and the code is `1`, which is not a verdict.
 
 ## Known limits
 
