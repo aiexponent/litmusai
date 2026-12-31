@@ -341,11 +341,12 @@ class TestKeysThatCouldHideAnAnswer:
         load_declaration(write(tmp_path, BASE + f"mitigations: ['{text}']\n"))
 
     def test_a_file_over_the_limit_is_refused(self, tmp_path: Path) -> None:
-        filler = "# " + "x" * 97 + "\n"
-        under = BASE + filler * ((1_000_000 - len(BASE)) // 100)
-        exact = under + "#" * (1_000_000 - len(under))
-        load_declaration(write(tmp_path, exact))
-        path = write(tmp_path, exact + "#")
+        path = tmp_path / "large.yaml"
+        exact = BASE.encode() + (b"# " + b"x" * 97 + b"\n") * 9_900
+        exact += b"#" * (1_000_000 - len(exact))
+        path.write_bytes(exact)  # as text, Windows would add a byte to every line
+        load_declaration(path)
+        path.write_bytes(exact + b"#")
         with pytest.raises(InputError) as caught:
             load_declaration(path)
         assert caught.value.lines() == [
