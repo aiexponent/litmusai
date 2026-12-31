@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.3.0] - 2026-12-31
 
-> **LitmusAI 1.3.0 ships with reference ruleset `ruleset-2024-1689-v1.2`, unchanged (UNREVIEWED: internal panel authored, no external lawyer review). Apache 2.0, AS IS.** This release addresses findings L01 to L12 of an independent review of 1.2.1, and four more that we track as L14 to L17. L13, a user study and an accuracy test on cases labelled by counsel, is not part of it. From a declaration file under --fail-on red or amber, exit code 0 now means a complete screen that did not meet the threshold. Several changes break existing pipelines: read the migration section of `docs/release-notes-v1.3.0.md` before you upgrade. Verdicts are the same as 1.2.1 on all 175 verification cases.
+> **LitmusAI 1.3.0 ships with reference ruleset `ruleset-2024-1689-v1.2`, unchanged (UNREVIEWED: internal panel authored, no external lawyer review). Apache 2.0, AS IS.** This release addresses findings L01 to L12 of an independent review of 1.2.1, and five more that we track as L14 to L18. L13, a user study and an accuracy test on cases labelled by counsel, is not part of it. From a declaration file under --fail-on red or amber, exit code 0 now means a complete screen that did not meet the threshold. Several changes break existing pipelines: read the migration section of `docs/release-notes-v1.3.0.md` before you upgrade. Verdicts are the same as 1.2.1 on all 175 verification cases.
 
 ### Added
 
@@ -78,6 +78,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **With an old typer beside a new click, no screen ran and the exit code was 0 (L17).** With typer 0.12 and click 8.3 or later, both allowed by releases 1.0.0 to 1.2.1, `litmus screen` printed the version and exited `0`, whatever the file said. A missing file and a mistyped `--fail-on` did the same. 1.3.0 needs typer 0.18.0 or newer, which works with every click version it allows today, and stops with an error if it finds an older typer. A default install gets a newer typer and was not affected.
+- **A shell completion variable no longer skips the screen (L18).** With typer 0.25 or older and `_LITMUS_COMPLETE` set to a completion value, `litmus screen` printed completion text and exited `0`. All eight earlier releases do this. The variable is now ignored, and the command runs as usual.
+- LitmusAI stops with exit code 2 when it cannot read the version of the installed typer.
 - **A declaration that repeats a key is refused** with exit code 2, and the error names the key and the line. Earlier versions kept the last of the two and said nothing, so a second `outputs:` block could hide an answer.
 - **A declaration that uses a YAML merge key (`<<`) is refused** with exit code 2, and the error names the line. An empty block next to a merged one could hide an answer. Write the fields out in full.
 - **A declaration that uses a YAML anchor or alias (`&name`, `*name`) is refused** with exit code 2, and the error names the line. An alias named like an answer, such as `*true`, could stand for the opposite. Write the fields out in full, and put quotes around text that starts with `&` or `*`.
