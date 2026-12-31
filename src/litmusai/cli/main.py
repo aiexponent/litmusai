@@ -43,12 +43,14 @@ def _refuse_an_old_typer() -> None:
     With typer 0.12 and click 8.3 every command would print the version and exit 0,
     so this runs before typer reads the arguments.
     """
-    found = re.match(r"(\d+)\.(\d+)", typer.__version__)
-    if found and (int(found[1]), int(found[2])) < _LOWEST_TYPER:
+    version = getattr(typer, "__version__", None)
+    found = re.match(r"(\d+)\.(\d+)", str(version))
+    if found is None or (int(found[1]), int(found[2])) < _LOWEST_TYPER:
+        problem = f"typer {version} is too old" if found else "the typer version is not readable"
         lowest = ".".join(map(str, _LOWEST_TYPER))
         raise InputError(
             "in the installation",
-            f"typer {typer.__version__} is too old, and LitmusAI needs {lowest} or newer",
+            f"{problem}, and LitmusAI needs {lowest} or newer",
             f'run pip install --upgrade "typer>={lowest}", then pip check.',
         )
 
@@ -83,6 +85,13 @@ class LitmusGroup(TyperGroup):
                 ],
                 ExitCode.ERROR,
             )
+
+    def _main_shell_completion(self, *args: Any, **kwargs: Any) -> None:
+        """No shell completion: it would end the process before the command runs.
+
+        typer looks for a variable such as _LITMUS_COMPLETE here, whatever add_completion
+        says. Up to typer 0.25 it then prints a script and exits 0.
+        """
 
     def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
         with no_report_when_refused(args):  # an option before the command

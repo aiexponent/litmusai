@@ -64,6 +64,27 @@ def test_an_older_typer_stops_every_command(
     )
 
 
+@pytest.mark.parametrize("version", ["", "unknown", "v0.12.5", "1!0.12.5", None])
+def test_a_typer_version_that_cannot_be_read_stops_every_command(
+    version: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(typer, "__version__", version)
+    result = CliRunner().invoke(app, ["--version"])
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert result.stderr == (
+        "Error in the installation: the typer version is not readable, and LitmusAI needs 0.18 "
+        'or newer. Fix: run pip install --upgrade "typer>=0.18", then pip check.\n'
+    )
+
+
+def test_a_typer_without_a_version_stops_every_command(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(typer, "__version__")
+    result = CliRunner().invoke(app, ["--version"])
+    assert result.exit_code == 2
+    assert "the typer version is not readable" in result.stderr
+
+
 @pytest.mark.parametrize("version", ["0.18.0", "0.18.0rc1", "0.35.0", "1.0.0"])
 def test_the_floor_and_newer_run(version: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(typer, "__version__", version)
