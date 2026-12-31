@@ -242,9 +242,11 @@ def test_older_reports_leave_out_what_they_lack(path: Path, tmp_path: Path) -> N
 
 def test_mentions_and_issue_links_are_broken(declare: Declare, export: Export) -> None:
     """GitHub still links `\\@name` and `\\#1`: it removes the backslash first."""
-    text, _ = export(declare("a.yaml", {"name": "@octocat cli/cli#1 GH-12 gh-3 a@b.example"}))
+    text, _ = export(
+        declare("a.yaml", {"name": "@octocat cli/cli#1 GH-12 gh-3 HIGH-4 a@b.example"})
+    )
     assert text.splitlines()[0].endswith(
-        "@\u200boctocat cli/cli\\#\u200b1 GH-\u200b12 gh-\u200b3 a@\u200bb.example"
+        "@\u200boctocat cli/cli\\#\u200b1 GH-\u200b12 gh-\u200b3 HIGH-4 a@\u200bb.example"
     )
 
 

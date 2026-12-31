@@ -6,7 +6,7 @@ import pytest
 from pydantic import BaseModel, ValidationError, model_validator
 
 from litmusai.errors import ExitCode, InputError, LitmusError, validation_details
-from litmusai.wording import plain
+from litmusai.wording import plain, readable_name, visible
 
 
 def test_exit_codes() -> None:
@@ -78,3 +78,21 @@ def test_validation_details_give_one_line_per_message_line() -> None:
 )
 def test_plain(raw: str, expected: str) -> None:
     assert plain(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        0x34F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B, 0x180F, 0x200B, 0x2800, 0x3164,
+        0xFE00, 0xFE0F, 0xFFA0, 0x13441, 0x13442, 0x1D159, 0xE0000, 0xE0100, 0xE0FFF,
+    ],
+    ids=hex,
+)  # fmt: skip
+def test_characters_that_show_nothing(code: int) -> None:
+    assert visible(chr(code)) == ""
+    assert visible(f"A{chr(code)}") == "A"
+    assert readable_name(chr(code)) == "(no readable name)"
+
+
+def test_a_readable_name_prints_as_written() -> None:
+    assert readable_name("Rossi \u2705\ufe0f") == "Rossi \u2705\ufe0f"

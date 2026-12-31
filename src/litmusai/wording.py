@@ -36,8 +36,8 @@ def plain(text: object) -> str:
 
 
 # Letters and symbols that print as empty space: Hangul fillers, the empty braille
-# pattern and the null notehead.
-_PRINTS_AS_SPACE = frozenset("\u115f\u1160\u3164\uffa0\u2800\U0001d159")
+# pattern, the null notehead and the blank hieroglyphs.
+_PRINTS_AS_SPACE = frozenset("\u115f\u1160\u3164\uffa0\u2800\U0001d159\U00013441\U00013442")
 
 
 def _never_shows(char: str) -> bool:

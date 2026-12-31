@@ -299,7 +299,7 @@ class TestDebugOption:
         stderr = run("--debug", *args)[2]
         assert stderr.count("Error reading") == 1
         assert stderr.count("No report was written.") == 1
-        assert "RulesetError" in stderr
+        assert "\nlitmusai.errors.RulesetError\n" in stderr
 
     def test_unexpected_error_exits_two_and_points_to_debug(
         self, declaration: Path, monkeypatch: pytest.MonkeyPatch

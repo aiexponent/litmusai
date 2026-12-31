@@ -331,6 +331,11 @@ class TestKeysThatCouldHideAnAnswer:
             f"in (U+{ord(odd):04X}), which can hide an answer. Fix: remove it, then run again."
         ]
 
+    def test_the_fix_for_a_type_tag_names_the_tag(self, tmp_path: Path) -> None:
+        with pytest.raises(InputError) as caught:
+            load_declaration(write(tmp_path, BASE + "mitigations: [!!binary bm8=]\n"))
+        assert caught.value.lines()[0].endswith("Fix: remove the tag, then run again.")
+
     def test_hebrew_and_arabic_marks_are_fine(self, tmp_path: Path) -> None:
         text = "\u05e9\u05dc\u05d5\u05dd\u200f \u0645\u0631\u062d\u0628\u0627\u061c \u200e"
         load_declaration(write(tmp_path, BASE + f"mitigations: ['{text}']\n"))
@@ -338,8 +343,9 @@ class TestKeysThatCouldHideAnAnswer:
     def test_a_file_over_the_limit_is_refused(self, tmp_path: Path) -> None:
         filler = "# " + "x" * 97 + "\n"
         under = BASE + filler * ((1_000_000 - len(BASE)) // 100)
-        load_declaration(write(tmp_path, under))
-        path = write(tmp_path, under + filler)
+        exact = under + "#" * (1_000_000 - len(under))
+        load_declaration(write(tmp_path, exact))
+        path = write(tmp_path, exact + "#")
         with pytest.raises(InputError) as caught:
             load_declaration(path)
         assert caught.value.lines() == [
