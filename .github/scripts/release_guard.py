@@ -13,19 +13,19 @@ import argparse
 import re
 import sys
 import tomllib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 PACKAGE = "litmus-screener"
 ROOT = Path(__file__).resolve().parents[2]
-ACTION = Path(".github/actions/litmusai-screen/action.yml")
-ACTION_README = Path(".github/actions/litmusai-screen/README.md")
+ACTION = PurePosixPath(".github/actions/litmusai-screen/action.yml")
+ACTION_README = PurePosixPath(".github/actions/litmusai-screen/README.md")
 INSTALL_LINE = 'python -I -m pip install -- "$LITMUS_PACKAGE" 2>&1 || rc=$?'
 INSTALL_ENV = "LITMUS_PACKAGE: ${{ inputs.package }}"
 
 _INSTALL_WORD = re.compile(r"\binstall\b")
 _PACKAGE_NAME = re.compile(r"litmus[-_]screener", re.IGNORECASE)
 _PACKAGE_REF = re.compile(rf"{_PACKAGE_NAME.pattern}\s*[=~]=\s*([0-9][0-9A-Za-z.]*)", re.IGNORECASE)
-_ACTION_REF = re.compile(r"litmusai-screen@([^\s`'\")<|,;]+)")
+_ACTION_REF = re.compile(r"litmusai-screen@([\w./-]+)")
 
 
 def project_version(root: Path) -> str:
@@ -62,7 +62,7 @@ def check_action(action_text: str, version: str) -> list[str]:
     return problems
 
 
-def check_refs(name: Path | str, text: str, version: str) -> list[str]:
+def check_refs(name: PurePosixPath | str, text: str, version: str) -> list[str]:
     """Every `litmusai-screen@<ref>` must name this release."""
     return [
         f"{name}: the Action is pinned to @{ref}, expected @v{version}."
@@ -71,7 +71,7 @@ def check_refs(name: Path | str, text: str, version: str) -> list[str]:
     ]
 
 
-def check_package_refs(name: Path | str, text: str, version: str) -> list[str]:
+def check_package_refs(name: PurePosixPath | str, text: str, version: str) -> list[str]:
     """Every `litmus-screener==<version>` must name this release."""
     return [
         f"{name}: names {PACKAGE}=={named.rstrip('.')}, expected {version}."
@@ -102,7 +102,7 @@ def check(root: Path, *, tag: str | None = None, installed: str | None = None) -
     # Release only: the other documents and the release notes are written last.
     if tag != f"v{version}":
         problems.append(f"The tag is {tag!r}, expected 'v{version}' from pyproject.toml.")
-    notes = Path(f"docs/release-notes-v{version}.md")
+    notes = PurePosixPath(f"docs/release-notes-v{version}.md")
     if not (root / notes).is_file():
         problems.append(f"{notes} is missing.")
     documents = [root / "README.md", *sorted((root / "docs").glob("*.md"))]

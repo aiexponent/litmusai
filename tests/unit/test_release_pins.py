@@ -180,7 +180,7 @@ def test_guard_detects_a_stale_action_ref(
 
 
 def test_a_ref_in_a_sentence_passes(guard: ModuleType, version: str) -> None:
-    for after in (".", ",", ";", " |", "</code>", "`"):
+    for after in (".", ",", ";", " |", "</code>", "`", ":", "!", "?", "]", "**"):
         assert guard.check_refs("x.md", f"litmusai-screen@v{version}{after}", version) == []
 
 
