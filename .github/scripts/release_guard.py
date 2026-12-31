@@ -23,8 +23,9 @@ INSTALL_LINE = 'python -I -m pip install -- "$LITMUS_PACKAGE" 2>&1 || rc=$?'
 INSTALL_ENV = "LITMUS_PACKAGE: ${{ inputs.package }}"
 
 _INSTALL_WORD = re.compile(r"\binstall\b")
-_PACKAGE_REF = re.compile(rf"{PACKAGE}==([0-9][0-9A-Za-z.]*)")
-_ACTION_REF = re.compile(r"litmusai-screen@([^\s`'\")]+)")
+_PACKAGE_NAME = re.compile(r"litmus[-_]screener", re.IGNORECASE)
+_PACKAGE_REF = re.compile(rf"{_PACKAGE_NAME.pattern}\s*[=~]=\s*([0-9][0-9A-Za-z.]*)", re.IGNORECASE)
+_ACTION_REF = re.compile(r"litmusai-screen@([^\s`'\")<|,;]+)")
 
 
 def project_version(root: Path) -> str:
@@ -51,10 +52,12 @@ def check_action(action_text: str, version: str) -> list[str]:
         )
     lines = [line.strip() for line in action_text.splitlines()]
     code = [line for line in lines if not line.startswith("#")]
-    # Any other command with "install" in it, or a second assignment, could skip the pin.
+    # Any other command with "install" in it, or another mention of the variable or
+    # the package, could skip the pin.
     installs = [line for line in code if _INSTALL_WORD.search(line)]
-    reassigned = any("LITMUS_PACKAGE=" in line for line in code)
-    if installs != [INSTALL_LINE] or INSTALL_ENV not in lines or reassigned:
+    variable = [line for line in code if "LITMUS_PACKAGE" in line]
+    package = [line for line in code if _PACKAGE_NAME.search(line)]
+    if installs != [INSTALL_LINE] or variable != [INSTALL_ENV, INSTALL_LINE] or len(package) != 1:
         problems.append(f"{ACTION}: the only install must be the package input, as {INSTALL_LINE}.")
     return problems
 
@@ -64,7 +67,7 @@ def check_refs(name: Path | str, text: str, version: str) -> list[str]:
     return [
         f"{name}: the Action is pinned to @{ref}, expected @v{version}."
         for ref in _ACTION_REF.findall(text)
-        if ref != f"v{version}"
+        if ref.rstrip(".") != f"v{version}"
     ]
 
 

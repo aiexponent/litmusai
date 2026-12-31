@@ -123,6 +123,13 @@ def test_guard_detects_mismatch(
         ),
         ("litmus --version 2>&1", "pipx install litmus-screener\n          true"),
         ("litmus --version 2>&1", "pip install\\\n          litmus-screener"),
+        ("litmus --version 2>&1", "uvx --from litmus-screener==1.2.1 litmus --version"),
+        ("litmus --version 2>&1", "python -I -m pip wheel litmus_screener\n          true"),
+        ("rc=0\n        python -I", "rc=0\n        read -r LITMUS_PACKAGE < x\n        python -I"),
+        (
+            "LITMUS_PACKAGE: ${{ inputs.package }}",
+            "LITMUS_PACKAGE: ${{ inputs.package }}\n        LITMUS_PACKAGE: other",
+        ),
     ],
 )
 def test_guard_detects_an_install_that_skips_the_pin(
@@ -170,6 +177,18 @@ def test_guard_detects_a_stale_action_ref(
     _edit(readme, f"litmusai-screen@v{version}", f"litmusai-screen@{ref}")
 
     assert any(f"@{ref}," in problem for problem in guard.check(checkout))
+
+
+def test_a_ref_in_a_sentence_passes(guard: ModuleType, version: str) -> None:
+    for after in (".", ",", ";", " |", "</code>", "`"):
+        assert guard.check_refs("x.md", f"litmusai-screen@v{version}{after}", version) == []
+
+
+@pytest.mark.parametrize("named", ["litmus-screener == 1.2.1", "litmus_screener~=1.2.1"])
+def test_other_ways_to_name_the_package_are_seen(
+    guard: ModuleType, version: str, named: str
+) -> None:
+    assert len(guard.check_package_refs("x.md", f"pip install '{named}'.", version)) == 1
 
 
 def test_other_documents_are_checked_at_release_only(
