@@ -40,8 +40,20 @@ def litmus(*args: str, folder: Path) -> subprocess.CompletedProcess[str]:
         (["screen", str(EXAMPLES / "example-red.yaml"), "--fail-on", "redd"], 2, "'amber', 'none'"),
         (["--version"], 0, "litmusai "),
         (["--help"], 0, "Exit codes"),
+        ([], 2, "Usage"),
+        (["./starter.yaml"], 2, "Usage"),
     ],
-    ids=["red", "clear", "starter", "missing", "bad-threshold", "version", "help"],
+    ids=[
+        "red",
+        "clear",
+        "starter",
+        "missing",
+        "bad-threshold",
+        "version",
+        "help",
+        "bare",
+        "no-command",
+    ],
 )
 def test_exit_code_and_output(args: list[str], code: int, shown: str, tmp_path: Path) -> None:
     assert litmus("init", "--output", "starter.yaml", folder=tmp_path).returncode == 0

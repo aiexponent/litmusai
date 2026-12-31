@@ -94,6 +94,10 @@ class LitmusGroup(TyperGroup):
         """
 
     def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
+        if not args:
+            # click 8.1 exits 0 here, and also comes here for `litmus ./system.yaml`.
+            typer.echo(ctx.get_help())
+            ctx.exit(ExitCode.ERROR)
         with no_report_when_refused(args):  # an option before the command
             return super().parse_args(ctx, args)
 
