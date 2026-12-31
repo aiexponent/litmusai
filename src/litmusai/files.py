@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from pathlib import Path, PurePath
 from typing import Any
 
@@ -15,11 +16,24 @@ def _reason(exc: OSError) -> str:
     return (exc.strerror or str(exc)).lower()
 
 
-def read_text(path: Path) -> str:
-    """The file as UTF-8 text, with or without a byte order mark. Line ends stay as they are."""
+def read_text(path: Path, megabytes: int) -> str:
+    """The file as UTF-8 text, with or without a byte order mark. Line ends stay as they are.
+
+    A file over the limit is refused: no real one comes near it, and reading it could
+    keep a CI job busy for minutes.
+    """
     context = f"reading {path}"
+    limit = megabytes * 1_000_000
     try:
-        return path.read_bytes().decode("utf-8-sig")
+        with path.open("rb") as file:
+            data = file.read(limit + 1)
+        if len(data) > limit:
+            raise InputError(
+                context,
+                f"the file is larger than {megabytes} MB",
+                "check that this is the right file.",
+            )
+        return data.decode("utf-8-sig")
     except OSError as exc:
         raise InputError(
             context, _reason(exc), "check the path and that you may read the file."
@@ -34,6 +48,9 @@ def read_text(path: Path) -> str:
         raise InputError(context, str(exc), "check the path.") from exc
 
 
+_JSON_MEGABYTES = 10  # rulesets and reports
+
+
 class _RepeatedKeyError(ValueError):
     pass
 
@@ -42,8 +59,8 @@ def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     """A JSON object. Python keeps the last of two equal keys, so a second one can hide a value."""
     data = dict(pairs)
     if len(data) < len(pairs):
-        names = [name for name, _ in pairs]
-        repeated = next(name for name in names if names.count(name) > 1)
+        counts = Counter(name for name, _ in pairs)
+        repeated = next(name for name, count in counts.items() if count > 1)
         where = f" in the entry with id '{data['id']}'" if isinstance(data.get("id"), str) else ""
         raise _RepeatedKeyError(f"the key '{repeated}' is repeated{where}")
     return data
@@ -52,7 +69,7 @@ def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 def read_json(path: Path) -> dict[str, Any]:
     """The JSON object in a file."""
     context = f"reading {path}"
-    text = read_text(path)
+    text = read_text(path, _JSON_MEGABYTES)
     try:
         data = json.loads(text, object_pairs_hook=_object)
     except json.JSONDecodeError as exc:

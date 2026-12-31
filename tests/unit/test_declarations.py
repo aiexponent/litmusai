@@ -321,6 +321,32 @@ class TestKeysThatCouldHideAnAnswer:
         with pytest.raises(InputError, match=rf"line 13 has .*U\+{ord(odd):04X}"):
             load_declaration(path)
 
+    @pytest.mark.parametrize("odd", list("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"))
+    def test_a_character_that_reorders_text_is_refused(self, odd: str, tmp_path: Path) -> None:
+        path = write(tmp_path, BASE.replace("outputs:", f"outputs:  # {odd}note"))
+        with pytest.raises(InputError) as caught:
+            load_declaration(path)
+        assert caught.value.lines() == [
+            f"Error reading {path}: line 10 has a character that changes the order text is shown "
+            f"in (U+{ord(odd):04X}), which can hide an answer. Fix: remove it, then run again."
+        ]
+
+    def test_hebrew_and_arabic_marks_are_fine(self, tmp_path: Path) -> None:
+        text = "\u05e9\u05dc\u05d5\u05dd\u200f \u0645\u0631\u062d\u0628\u0627\u061c \u200e"
+        load_declaration(write(tmp_path, BASE + f"mitigations: ['{text}']\n"))
+
+    def test_a_file_over_the_limit_is_refused(self, tmp_path: Path) -> None:
+        filler = "# " + "x" * 97 + "\n"
+        under = BASE + filler * ((1_000_000 - len(BASE)) // 100)
+        load_declaration(write(tmp_path, under))
+        path = write(tmp_path, under + filler)
+        with pytest.raises(InputError) as caught:
+            load_declaration(path)
+        assert caught.value.lines() == [
+            f"Error reading {path}: the file is larger than 1 MB. "
+            "Fix: check that this is the right file."
+        ]
+
     def test_a_number_too_large_to_convert(self, tmp_path: Path) -> None:
         """PyYAML reads 1:10:10.5 as a number in base 60 and raises OverflowError."""
         path = write(tmp_path, BASE.replace('"1"', "1" + ":10" * 200 + ".5"))
@@ -360,7 +386,10 @@ class TestKeysThatCouldHideAnAnswer:
             f"the {name} on line {line} is not accepted, because it can hide an answer"
             for name, line in problems
         ]
-        fix = "Fix: write the fields out in full, then run again."
+        fix = (
+            "Fix: write the fields out in full. Put quotes around text that starts with & or *. "
+            "Then run again."
+        )
         assert caught.value.lines() == [
             f"Error reading {path}: {reasons[0]}. {fix}",
             *(f"  {reason}" for reason in reasons[1:]),

@@ -213,12 +213,28 @@ def _swallowed_lines(root: yaml.Node, text: str) -> list[str]:
     return _in_file_order(found)
 
 
+_MEGABYTES = 1  # a filled-in declaration is about 10 kB
+
 # PyYAML ends a line at these; editors and Git do not, so text after one can sit
 # unseen in what looks like a comment, and line numbers would be wrong.
 _ODD_LINE_END = re.compile("\r(?!\n)|[\x85\u2028\u2029]")
 
 
-def _checked_line_ends(context: str, text: str) -> str:
+# These show text in another order than the one it is read in. The plain marks for
+# Hebrew and Arabic (U+200E, U+200F, U+061C) are not among them.
+_REORDERS = re.compile("[\\u202a-\\u202e\\u2066-\\u2069]")
+
+
+def _checked_characters(context: str, text: str) -> str:
+    reorders = _REORDERS.search(text)
+    if reorders:
+        line = text.count("\n", 0, reorders.start()) + 1
+        raise InputError(
+            context,
+            f"line {line} has a character that changes the order text is shown in "
+            f"(U+{ord(reorders[0]):04X}), which can hide an answer",
+            "remove it, then run again.",
+        )
     odd = _ODD_LINE_END.search(text)
     if odd:
         line = text.count("\n", 0, odd.start()) + 1
@@ -247,6 +263,13 @@ def _repeated_keys(root: yaml.Node) -> list[str]:
     return _in_file_order(found)
 
 
+_WRITE_OUT = "write the fields out in full, then run again."
+_WRITE_OUT_OR_QUOTE = (
+    "write the fields out in full. Put quotes around text that starts with & or *. Then run again."
+)
+_REMOVE_TAG = "remove the tag, then run again."
+
+
 def _parse(context: str, text: str) -> tuple[yaml.Node | None, Any]:
     """The YAML tree, which knows line numbers, and the values in it."""
     try:
@@ -254,15 +277,19 @@ def _parse(context: str, text: str) -> tuple[yaml.Node | None, Any]:
         root = loader.get_single_node()
         if root is None:
             return None, None
-        refused = [*_refused_keys(root), *_refused_names(text), *_refused_values(root)]
+        refused = [
+            *((sentence, _WRITE_OUT) for sentence in _refused_keys(root)),
+            *((sentence, _WRITE_OUT_OR_QUOTE) for sentence in _refused_names(text)),
+            *((sentence, _REMOVE_TAG) for sentence in _refused_values(root)),
+        ]
         if refused:
-            fix = "write the fields out in full, then run again."
-            raise InputError(context, refused[0], fix, refused[1:])
+            first, fix = refused[0]
+            raise InputError(context, first, fix, [sentence for sentence, _ in refused[1:]])
         swallowed = _swallowed_lines(root, text)
         if swallowed:
             fix = (
-                "close the quote or add the missing comma. Put a value that is right on one line, "
-                "then run again."
+                "If a quote or a comma is missing, add it. If the value is right, put it on one "
+                "line. Then run again."
             )
             raise InputError(context, swallowed[0], fix, swallowed[1:])
         # PyYAML keeps the last of two equal keys, so a second one can hide an answer.
@@ -278,7 +305,7 @@ def _parse(context: str, text: str) -> tuple[yaml.Node | None, Any]:
 def load_declaration(path: Path) -> LoadedDeclaration:
     """Read and check a declaration. InputError on any failure."""
     context = f"reading {path}"
-    root, raw = _parse(context, _checked_line_ends(context, read_text(path)))
+    root, raw = _parse(context, _checked_characters(context, read_text(path, _MEGABYTES)))
     if not isinstance(root, yaml.MappingNode) or not isinstance(raw, dict):
         raise InputError(
             context,
