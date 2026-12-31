@@ -319,7 +319,7 @@ On a self-hosted runner that keeps files between jobs, pass `ruleset`, or add a 
 
 The lowest supported typer version is 0.18.0 (was 0.12). Installing 1.3.0 upgrades an older typer.
 
-If a requirements or constraints file pins typer below 0.18.0, raise or remove the pin. With the pin, `pip install litmus-screener==1.3.0` reports a conflict, and without `==1.3.0` pip can install 1.2.1 instead, which has fault L17. Check with `litmus --version`.
+If a requirements or constraints file pins typer below 0.18.0, raise or remove the pin. With the pin, `pip install litmus-screener==1.3.0` reports a conflict, and without `==1.3.0` pip can install 1.2.1 instead, which has fault L17. Check with `pip show litmus-screener`: the version must be 1.3.0.
 
 If something else installs an older typer later, pip prints an error and installs it all the same. Every `litmus` command then stops with an error and exit code `2`. With typer 0.12.3 or older the error is a Python traceback and the code is `1`, which is not a verdict.
 
@@ -340,6 +340,7 @@ If something else installs an older typer later, pip prints an error and install
 
 - **A custom rule that compares a true-or-false fact with text still loads, and does not work.** With `==`, as in `system.outputs.emotion_inferences == "yes"`, it never fires. With `!=` it always fires. `litmus verify-ruleset` accepts both. Compare facts with `true` or `false`.
 - **Fourteen fact fields in the starter file have no comment yet.** They are `biometric`, `facial_images`, `scraped_internet_data`, `individual_scores`, `behaviour_predictions`, `criminal_risk_predictions`, `sensitive_attribute_classifications`, `freetext_generations`, `workplace`, `education`, `public_space`, `real_time_operation`, `law_enforcement_use` and `healthcare`.
+- **A shell completion variable skips the screen.** With typer 0.18 to 0.25, a `litmus` command that runs with `_LITMUS_COMPLETE` set to a completion value prints completion text and exits `0` without screening. A default install gets a newer typer and exits `1`. Do not set this variable in a job that gates.
 
 ## Upgrade
 

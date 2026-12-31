@@ -80,6 +80,8 @@ pip install litmus-screener==1.3.0
 litmus screen system.yaml --fail-on amber --output report.json --quiet
 ```
 
+**Pin the dependencies too.** LitmusAI 1.3.0 accepts later releases of typer and click that nobody has tested with it. With earlier versions, one such pair made `litmus screen` exit `0` without screening. For a gate, record the versions you tested with `pip freeze > constraints.txt`, and install with `pip install litmus-screener==1.3.0 -c constraints.txt`. The GitHub Action pins `litmus-screener` but not its dependencies. It fails when no report is written.
+
 With `--quiet`, nothing goes to standard output. The ruleset goes to stderr, and so does the status when it is not complete:
 
 ```text
@@ -100,7 +102,10 @@ The report is written on exit codes `0`, `1` and `4`. On exit code `2` no report
 
 To accept only a complete screen in a script, read the status from the report as well as the exit code:
 
+Remove the old report first. If a run ends without a screen, there is then no report to read, and the second command fails.
+
 ```bash
+rm -f report.json
 litmus screen system.yaml --fail-on amber --output report.json --quiet || exit $?
 python3 -c 'import json,sys; sys.exit(0 if json.load(open("report.json"))["summary"]["screening_status"] == "complete" else 4)'
 ```
