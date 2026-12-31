@@ -156,37 +156,51 @@ def _refused_values(root: yaml.Node) -> list[str]:
     return _in_file_order(found)
 
 
+_KEY_TAGS = re.compile(r"(?:!\S*\s+)*")
+
+
 def _swallowed_lines(root: yaml.Node, text: str) -> list[str]:
     """One sentence for every value that runs over lines which can look like other fields.
 
     PyYAML allows it, so a quote or a missing comma can swallow the answers below it.
     Outside braces, lines that belong to a value are indented further than its key.
-    Inside braces indentation says nothing, so a value there has to end on its line.
+    Inside braces indentation says nothing, so a value there has to end on its line,
+    and may start on the line below its key only when that is indented further.
     """
     lines = text.split("\n")
 
     def indent(number: int) -> int:
         return len(lines[number]) - len(lines[number].lstrip(" "))
 
+    def key_position(key: yaml.Node) -> tuple[int, int]:
+        """The line and the column of a name, which can come after `? ` or a type tag."""
+        tags = _KEY_TAGS.match(text, key.start_mark.index)
+        start = tags.end() if tags else key.start_mark.index
+        number = key.start_mark.line + text.count("\n", key.start_mark.index, start)
+        return number, start - (text.rfind("\n", 0, start) + 1)
+
     found = []
     visited: set[int] = set()
-    pending = [(root, -1, False)]  # a node, how far its key is indented, if it is inside braces
+    # A node, the line of its key unless it is in a list, how far the key is indented,
+    # and whether it is inside braces.
+    pending: list[tuple[yaml.Node, int | None, int, bool]] = [(root, None, -1, False)]
     while pending:
-        node, limit, braces = pending.pop()
+        node, key_line, limit, braces = pending.pop()
         if id(node) in visited:
             continue
         visited.add(id(node))
         if isinstance(node, yaml.MappingNode):
-            braces = braces or bool(node.flow_style)
-            for key, value in node.value:
-                # With `? key` and `: key` the key starts after the sign. After a type tag
-                # the block can start further left than its keys.
-                column = max(indent(key.start_mark.line), key.start_mark.column)
-                pending.append((value, column, braces))
+            braces = bool(node.flow_style)
+            pending += [(value, *key_position(key), braces) for key, value in node.value]
         elif isinstance(node, yaml.SequenceNode):
-            pending += [(item, limit, braces) for item in node.value]
+            pending += [(item, None, limit, braces) for item in node.value]
         elif isinstance(node, yaml.ScalarNode) and node.style not in ("|", ">"):
             first = node.start_mark.line
+            below_its_key = key_line is not None and first > key_line
+            if braces and below_its_key and indent(first) <= limit:
+                sentence = f"the text on line {first + 1} is read as the value of the key above it"
+                found.append((first, f"{sentence}, and is not indented further"))
+                continue
             for number in range(first + 1, node.end_mark.line + 1):
                 if lines[number].strip() and (braces or indent(number) <= limit):
                     why = "inside braces" if braces else "which is not indented under its key"

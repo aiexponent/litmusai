@@ -12,7 +12,7 @@ from litmusai.cli.commands.init import _TEMPLATE
 from litmusai.cli.main import app
 from litmusai.declarations import load_declaration
 from litmusai.errors import InputError
-from litmusai.files import _repository_names_a_user, repository_path
+from litmusai.files import _folder_names_a_user, _repository_names_a_user, repository_path
 from litmusai.models import SystemDescription
 
 REPOSITORY = Path(__file__).parents[2]
@@ -243,6 +243,11 @@ class TestKeysThatCouldHideAnAnswer:
             '? outputs\n: other: "x\n  emotion_inferences: true\n  "',
             '? outputs\n:   other: "x\n    emotion_inferences: true\n  "',
             'deployment_context: {other: "x,\n  workplace: y (staff)"}',
+            "outputs: {\n  other:\n  emotion_inferences:true\n}",
+            "outputs: {other: # c\n  emotion_inferences:true}",
+            "outputs: {\n  'other':\n  'emotion_inferences: true'\n}",
+            'outputs:\n  !!str other: "x\n        emotion_inferences: true"',
+            'outputs:\n  ? !!str\n      other\n  : "x\n      emotion_inferences: true"',
         ],
         ids=[
             "one line down",
@@ -255,6 +260,11 @@ class TestKeysThatCouldHideAnAnswer:
             "explicit key",
             "explicit key, indented",
             "short answer",
+            "below its key",
+            "below its key, comment",
+            "below its key, quoted",
+            "tag before the key",
+            "tag above the key",
         ],
     )
     def test_a_value_cannot_run_over_an_answer(
@@ -269,7 +279,7 @@ class TestKeysThatCouldHideAnAnswer:
         }
         path = tmp_path / "a.yaml"
         path.write_bytes(text.replace("\n", line_end).encode())
-        with pytest.raises(InputError, match=r"the text from line 1[0-2] runs over line 1[1-3]"):
+        with pytest.raises(InputError, match=r"the text (from|on) line 1[0-4] (runs over|is read)"):
             load_declaration(path)
 
     def test_text_that_talks_about_a_field_is_fine(self, tmp_path: Path) -> None:
@@ -481,6 +491,9 @@ class TestRepositoryPath:
         ):
             assert _repository_names_a_user(Path(repository_root), Path(file))
         assert not _repository_names_a_user(Path("/srv/home"), Path("/srv/home/x/a.yaml"))
+
+        monkeypatch.setattr("litmusai.files._home", lambda: None)
+        assert _folder_names_a_user(Path("/"), Path("/x/a.yaml"))
 
         def gone() -> Path:
             raise FileNotFoundError(2, "No such file or directory")
