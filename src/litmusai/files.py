@@ -123,14 +123,35 @@ def _home() -> Path | None:
         return None
 
 
-def _names_a_user(folder: Path, file: Path) -> bool:
-    """True when the path from this folder to the file may start with a user name.
+_HOLDS_USERS = {"home", "users"}  # /home, /Users, C:\\Users
 
-    That is a path from the root, or from a folder above the home folder the file is in.
-    """
+
+def _above_home(folder: Path) -> bool:
     home = _home()
-    above_home = home is not None and home != folder and home.is_relative_to(folder)
-    return folder == folder.parent or (above_home and file.is_relative_to(home or folder))
+    return home is not None and home != folder and home.is_relative_to(folder)
+
+
+def _repository_names_a_user(folder: Path, file: Path) -> bool:
+    """True when the path from this repository to the file may start with a user name.
+
+    That is a path from the root, from a folder such as /home, or from a folder above
+    the home folder the file is in. Some CI jobs keep the home folder in the repository.
+    """
+    root = folder.parent == folder.parent.parent
+    if root and (folder == folder.parent or folder.name.lower() in _HOLDS_USERS):
+        return True
+    home = _home()
+    return _above_home(folder) and home is not None and file.is_relative_to(home)
+
+
+def _folder_names_a_user(folder: Path, file: Path) -> bool:
+    """The same for a folder that is not a repository, where there is less to go by."""
+    between = [parent for parent in file.parent.parents if parent.is_relative_to(folder)]
+    return (
+        folder == folder.parent
+        or _above_home(folder)
+        or any(parent.name.lower() in _HOLDS_USERS for parent in between)
+    )
 
 
 def repository_path(path: Path) -> str:
@@ -142,12 +163,12 @@ def repository_path(path: Path) -> str:
     resolved = path.resolve()
     for folder in resolved.parents:
         # .git is a file, not a folder, in worktrees and submodules.
-        if (folder / ".git").exists() and not _names_a_user(folder, resolved):
+        if (folder / ".git").exists() and not _repository_names_a_user(folder, resolved):
             return path_text(resolved.relative_to(folder))
     try:
         current = Path.cwd().resolve()
     except OSError:  # the current folder was deleted
         return path_text(PurePath(resolved.name))
-    if resolved.is_relative_to(current) and not _names_a_user(current, resolved):
+    if resolved.is_relative_to(current) and not _folder_names_a_user(current, resolved):
         return path_text(resolved.relative_to(current))
     return path_text(PurePath(resolved.name))

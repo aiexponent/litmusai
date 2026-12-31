@@ -12,7 +12,7 @@ from litmusai.cli.commands.init import _TEMPLATE
 from litmusai.cli.main import app
 from litmusai.declarations import load_declaration
 from litmusai.errors import InputError
-from litmusai.files import repository_path
+from litmusai.files import _repository_names_a_user, repository_path
 from litmusai.models import SystemDescription
 
 REPOSITORY = Path(__file__).parents[2]
@@ -228,6 +228,50 @@ class TestKeysThatCouldHideAnAnswer:
         with pytest.raises(InputError, match="the text from line 11 runs over line 12"):
             load_declaration(write(tmp_path, text))
 
+    @pytest.mark.parametrize("line_end", ["\n", "\r\n"])
+    @pytest.mark.parametrize(
+        ("outputs", "field"),
+        [
+            ('outputs: {other: "x,\n  emotion_inferences: true"}', "emotion_inferences"),
+            (
+                'outputs: {individual_scores: false,\n          other: "x,\n'
+                '            emotion_inferences: true"}',
+                "emotion_inferences",
+            ),
+            ("outputs: {'other': 'x,\n  \"emotion_inferences\": true'}", "emotion_inferences"),
+            ("outputs: {other: x\n  emotion_inferences:true}", "emotion_inferences"),
+            ('? outputs\n: other: "x\n  emotion_inferences: true\n  "', "emotion_inferences"),
+            ('outputs:\n  other: "x\n    emotion_inferences: true"', "emotion_inferences"),
+            ('outputs: {other: "x,\n  !!bool emotion_inferences: true"}', "emotion_inferences"),
+            ('deployment_context: {other: "x,\n  education: yes"}', "education"),
+        ],
+        ids=["braces", "aligned", "json", "plain", "explicit key", "deeper", "tag", "word"],
+    )
+    def test_a_value_cannot_have_an_answer_inside_it(
+        self, outputs: str, field: str, line_end: str, tmp_path: Path
+    ) -> None:
+        """Before: the red example with its outputs written like this was CLEAR, exit 0."""
+        text = f"{BASE[: BASE.index('outputs:')]}{outputs}\n"
+        loaded = yaml.safe_load(text)
+        assert not {"emotion_inferences", "education"} & {
+            *loaded.get("outputs", {}),
+            *loaded.get("deployment_context", {}),
+        }
+        path = tmp_path / "a.yaml"
+        path.write_bytes(text.replace("\n", line_end).encode())
+        with pytest.raises(InputError, match=f"has the field '{field}' inside it"):
+            load_declaration(path)
+
+    def test_text_that_talks_about_a_field_is_fine(self, tmp_path: Path) -> None:
+        texts = [
+            '"One purpose:\n    education: for all, and emotion_inferences\n    are off."',
+            '"emotion_inferences: false, on one line"',
+            "Counts\n    visitors, whatever their role is",
+        ]
+        for text in texts:
+            path = write(tmp_path, BASE.replace("Counts visitors.", text))
+            assert load_declaration(path).system.purpose
+
     def test_quoted_and_block_text_over_indented_lines_is_fine(self, tmp_path: Path) -> None:
         text = BASE.replace("Counts visitors.", '"Counts\n\n  visitors."').replace(
             "  emotion_inferences: true", "  other: |\n    emotion_inferences: true\n"
@@ -400,6 +444,29 @@ class TestRepositoryPath:
         (repository / ".git").rmdir()
         monkeypatch.chdir(path.anchor)
         assert repository_path(path) == "system.yaml"
+
+        people = repository / "Users"
+        (people / "bob" / "work").mkdir(parents=True)
+        path = write(people / "bob" / "work", BASE)
+        monkeypatch.setenv("HOME", str(people / "ann"))
+        monkeypatch.setenv("USERPROFILE", str(people / "ann"))
+        monkeypatch.chdir(people)
+        assert repository_path(path) == "system.yaml", "another person's folder"
+        monkeypatch.setenv("HOME", str(repository.parent / "root"))
+        monkeypatch.setenv("USERPROFILE", str(repository.parent / "root"))
+        for folder in (people, repository):
+            monkeypatch.chdir(folder)
+            assert repository_path(path) == "system.yaml", "whatever the home folder is"
+        monkeypatch.chdir(people / "bob")
+        assert repository_path(path) == "work/system.yaml"
+
+        for repository_root, file in (
+            ("/home", "/home/bob/a.yaml"),
+            ("/Users", "/Users/bob/a.yaml"),
+            ("/", "/x/a.yaml"),
+        ):
+            assert _repository_names_a_user(Path(repository_root), Path(file))
+        assert not _repository_names_a_user(Path("/srv/home"), Path("/srv/home/x/a.yaml"))
 
         def gone() -> Path:
             raise FileNotFoundError(2, "No such file or directory")

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from litmusai.errors import InputError, validation_details
 from litmusai.files import read_text, repository_path
@@ -189,6 +189,57 @@ def _swallowed_lines(root: yaml.Node, text: str) -> list[str]:
     return _in_file_order(found)
 
 
+def _field_names(model: type[BaseModel]) -> set[str]:
+    names = set(model.model_fields)
+    for info in model.model_fields.values():
+        if isinstance(info.annotation, type) and issubclass(info.annotation, BaseModel):
+            names |= _field_names(info.annotation)
+    return names
+
+
+_NAMES = sorted(_field_names(SystemDescription), key=len, reverse=True)
+# A field name where a key can stand: first on a line, or after a brace, a bracket or a comma.
+# A name that is also a common word, such as "education", counts only with an answer after it.
+_FIELD_IN_TEXT = re.compile(
+    r"(?:^|[{\[,?])\s*(?:[!&]\S*\s+)*[\\\"']*(?:"
+    rf"(?P<long>{'|'.join(name for name in _NAMES if '_' in name)})[\\\"']*\s*:"
+    rf"|(?P<word>{'|'.join(name for name in _NAMES if '_' not in name)})[\\\"']*\s*:"
+    r"\s*[\\\"']*(?i:true|false|yes|no|on|off|not_sure)\b)",
+    re.MULTILINE,
+)
+
+
+def _swallowed_fields(root: yaml.Node, text: str) -> list[str]:
+    """One sentence for every value of more than one line that has a field of the declaration in it.
+
+    Inside braces, or after `? key`, the lines a quote swallows can be indented like any others.
+    Text after `|` or `>` is left alone: those say that text follows.
+    """
+    found = []
+    visited: set[int] = set()
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        if id(node) in visited:
+            continue
+        visited.add(id(node))
+        if isinstance(node, yaml.MappingNode):
+            pending += [value for _, value in node.value]
+        elif isinstance(node, yaml.SequenceNode):
+            pending += node.value
+        elif (
+            isinstance(node, yaml.ScalarNode)
+            and node.style not in ("|", ">")
+            and node.end_mark.line > node.start_mark.line
+        ):
+            field_name = _FIELD_IN_TEXT.search(text, node.start_mark.index, node.end_mark.index)
+            if field_name:
+                name = field_name["long"] or field_name["word"]
+                line = node.start_mark.line + 1
+                found.append((line, f"the text from line {line} has the field '{name}' inside it"))
+    return _in_file_order(found)
+
+
 # PyYAML ends a line at these; editors and Git do not, so text after one can sit
 # unseen in what looks like a comment, and line numbers would be wrong.
 _ODD_LINE_END = re.compile("\r(?!\n)|[\x85\u2028\u2029]")
@@ -238,6 +289,13 @@ def _parse(context: str, text: str) -> tuple[yaml.Node | None, Any]:
         if swallowed:
             fix = "close the quote or add the missing comma, or indent the text, then run again."
             raise InputError(context, swallowed[0], fix, swallowed[1:])
+        fields = _swallowed_fields(root, text)
+        if fields:
+            fix = (
+                "close the quote or add the missing comma. If the field name is part of the text, "
+                "leave out the colon after it. Then run again."
+            )
+            raise InputError(context, fields[0], fix, fields[1:])
         # PyYAML keeps the last of two equal keys, so a second one can hide an answer.
         repeated = _repeated_keys(root)
         if repeated:
