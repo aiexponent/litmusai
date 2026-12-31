@@ -20,8 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `litmus export --source-path` gives the declaration that SARIF results point at, for previews and for reports from before 1.3.
 
+- The GitHub Action has the outputs `screening-status`, `exit-code` and `ruleset-source`, and an input `package`, for LitmusAI's own tests.
+
 ### Changed
 
+- **The GitHub Action installs `litmus-screener==1.3.0`,** its own release, instead of the latest one, and prints `litmus --version`.
+- **Under `fail-on: red` and `amber` the GitHub Action fails unless the screening status is `complete`.** Under `none` it passes with a warning.
+- The GitHub Action fails when no report is written, and when `output-format` is not `json` or `sarif`. Any other value used to mean `json`.
+- The release workflow checks the tag against the package version and `main`, gives write permissions to two jobs only and pins actions by commit.
 - **SARIF results have a location and are for amber and red points only.**
   - Every result names the declaration, relative to the repository, and the line of the answer behind it, so code scanning can show it on a pull request.
   - Clear points are no longer results. Their verdicts are in the run property `category_verdicts`, next to `screening_status` and `not_screened`.
@@ -60,6 +66,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A declaration that repeats a key is refused** with exit code 2, and the error names the key and the line. Earlier versions kept the last of the two and said nothing, so a second `outputs:` block could hide an answer.
 - **A declaration that uses a YAML merge key (`<<`) is refused** with exit code 2, and the error names the line. An empty block next to a merged one could hide an answer. Write the fields out in full.
+- **A declaration that uses a YAML anchor or alias (`&name`, `*name`) is refused** with exit code 2, and the error names the line. An alias named like an answer, such as `*true`, could stand for the opposite. Write the fields out in full, and put quotes around text that starts with `&` or `*`.
+- The GitHub Action accepts a `ruleset` path with spaces, and an input value can no longer add options to the command.
+- The GitHub Action no longer imports Python files from the repository it screens.
 - **A declaration is refused when its YAML shows one thing and says another,** with exit code 2 and the line: a value that runs over lines not indented under its key, a line break other than LF or CRLF, a `!!binary` value, a `!!null` tag on text, or a type tag on a block or a list. Each could hide an answer.
 - **A ruleset that repeats a JSON key is refused** with exit code 2, and the error names the key and the rule. Earlier versions kept the last of the two, so a second `expression` could switch a rule off.
 - A custom ruleset without a signature block is labelled "custom ruleset, no signature block". Earlier versions said it was authored by the AiExponent panel.

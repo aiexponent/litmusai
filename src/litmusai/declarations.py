@@ -105,6 +105,24 @@ def _refused_keys(root: yaml.Node) -> list[str]:
     return _in_file_order(found)
 
 
+def _refused_names(text: str) -> list[str]:
+    """One sentence for every anchor and alias.
+
+    After `&true false`, the value `*true` reads as the opposite of what the file shows.
+    """
+    found = []
+    for token in yaml.scan(text, Loader=yaml.SafeLoader):
+        if isinstance(token, yaml.AnchorToken):
+            name = f"anchor '&{token.value}'"
+        elif isinstance(token, yaml.AliasToken):
+            name = f"alias '*{token.value}'"
+        else:
+            continue
+        line = token.start_mark.line + 1 if token.start_mark else 1
+        found.append(f"the {name} on line {line} is not accepted, because it can hide an answer")
+    return found
+
+
 def _refused_values(root: yaml.Node) -> list[str]:
     """One sentence for every value whose tag drops or encodes what the file shows."""
     found = []
@@ -142,7 +160,7 @@ def _swallowed_lines(root: yaml.Node, text: str) -> list[str]:
     """One sentence for every value that runs over lines not indented under its key.
 
     PyYAML allows it, so a quote or a missing comma can swallow the answers below it.
-    The indent is that of the line the key is on: the start of a block moves with an anchor.
+    The indent is that of the line the key is on: the start of a block moves with a type tag.
     """
     lines = text.split("\n")
 
@@ -212,7 +230,7 @@ def _parse(context: str, text: str) -> tuple[yaml.Node | None, Any]:
         root = loader.get_single_node()
         if root is None:
             return None, None
-        refused = [*_refused_keys(root), *_refused_values(root)]
+        refused = [*_refused_keys(root), *_refused_names(text), *_refused_values(root)]
         if refused:
             fix = "write the fields out in full, then run again."
             raise InputError(context, refused[0], fix, refused[1:])

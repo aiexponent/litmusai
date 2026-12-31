@@ -118,11 +118,6 @@ class TestRepeatedKeys:
         path = write(tmp_path, BASE + "inputs: {other: a}\ndeployment_context: {other: b}\n")
         assert load_declaration(path).system.inputs.other == "a"
 
-    def test_self_referencing_alias_ends(self, tmp_path: Path) -> None:
-        path = write(tmp_path, BASE + "mitigations: &loop [*loop]\n")
-        with pytest.raises(InputError):
-            load_declaration(path)
-
     @pytest.mark.parametrize("path", SHIPPED, ids=lambda p: p.stem)
     def test_shipped_files_load_as_before(self, path: Path) -> None:
         expected = SystemDescription.model_validate(
@@ -157,10 +152,11 @@ class TestKeysThatCouldHideAnAnswer:
         path = write(tmp_path, text)
         with pytest.raises(InputError) as caught:
             load_declaration(path)
-        assert caught.value.lines() == [
+        assert caught.value.lines()[0] == (
             f"Error reading {path}: {self.REASON.format(line)}. "
             "Fix: write the fields out in full, then run again."
-        ]
+        )
+        assert len(caught.value.lines()) == (3 if "&a" in text else 1)
 
     def test_the_red_example_cannot_be_hidden_by_a_merged_block(self, tmp_path: Path) -> None:
         """Before: COMPLETE, CLEAR and exit 0, with the red answers still in the file."""
@@ -197,7 +193,6 @@ class TestKeysThatCouldHideAnAnswer:
                 "tag !!str on line 11",
             ),
             ("  emotion_inferences: true", "  other: !!binary bm8=", "tag !!binary on line 11"),
-            ("outputs:\n  emotion", "outputs:\n &a\n  other: 'x\n  emotion", "runs over line 13"),
             (
                 "outputs:\n  emotion",
                 "outputs:\n !!map\n  other: 'x\n  emotion",
@@ -237,7 +232,7 @@ class TestKeysThatCouldHideAnAnswer:
         text = BASE.replace("Counts visitors.", '"Counts\n\n  visitors."').replace(
             "  emotion_inferences: true", "  other: |\n    emotion_inferences: true\n"
         )
-        text += "mitigations: &m\n- 'one\n  two'\ninputs: &i\n  other: one\n    two\n"
+        text += "mitigations:\n- 'one\n  two'\ninputs:\n  other: one\n    two\n"
         text += "scope: {role: both,\n  remote_identification:\n    yes}\n"
         system = load_declaration(write(tmp_path, text)).system
         assert system.purpose == "Counts\nvisitors."
@@ -261,9 +256,64 @@ class TestKeysThatCouldHideAnAnswer:
         path.write_bytes(b"\xef\xbb\xbf" + BASE.replace("\n", "\r\n").encode())
         assert load_declaration(path).line_of("outputs.emotion_inferences") == 11
 
-    def test_aliases_and_a_quoted_name_are_not_merge_keys(self, tmp_path: Path) -> None:
-        path = write(tmp_path, BASE + "inputs: {other: &t x}\ndeployment_context: {other: *t}\n")
-        assert load_declaration(path).system.deployment_context.other == "x"
+    @pytest.mark.parametrize(
+        ("text", "problems"),
+        [
+            (
+                BASE + "inputs: {other: &t x}\ndeployment_context: {other: *t}\n",
+                [("anchor '&t'", 13), ("alias '*t'", 14)],
+            ),
+            (BASE.replace("outputs:\n", "outputs: &o\n"), [("anchor '&o'", 10)]),
+            (BASE.replace("[EU]", "&e [EU]"), [("anchor '&e'", 6)]),
+            ("&root\n" + BASE, [("anchor '&root'", 1)]),
+            (BASE + "&k scope: {role: both}\n", [("anchor '&k'", 13)]),
+            (
+                BASE + "mitigations: &loop [*loop]\n",
+                [("anchor '&loop'", 13), ("alias '*loop'", 13)],
+            ),
+        ],
+        ids=["value", "block", "list", "whole file", "key", "loop"],
+    )
+    def test_an_anchor_or_an_alias_is_refused(
+        self, text: str, problems: list[tuple[str, int]], tmp_path: Path
+    ) -> None:
+        path = write(tmp_path, text)
+        with pytest.raises(InputError) as caught:
+            load_declaration(path)
+        reasons = [
+            f"the {name} on line {line} is not accepted, because it can hide an answer"
+            for name, line in problems
+        ]
+        fix = "Fix: write the fields out in full, then run again."
+        assert caught.value.lines() == [
+            f"Error reading {path}: {reasons[0]}. {fix}",
+            *(f"  {reason}" for reason in reasons[1:]),
+        ]
+
+    def test_the_red_example_cannot_be_hidden_by_an_alias(self, tmp_path: Path) -> None:
+        """Before: the file shows `emotion_inferences: *true` and the screen said CLEAR, exit 0."""
+        text = (REPOSITORY / "examples" / "example-red.yaml").read_text("utf-8")
+        text = text.replace("  emotion_inferences: true", "  emotion_inferences: *true")
+        text = text.replace(
+            "  behaviour_predictions: false", "  behaviour_predictions: &true false"
+        )
+        lines = text.splitlines()
+        anchor = next(i for i, line in enumerate(lines) if "&true false" in line)
+        alias = next(i for i, line in enumerate(lines) if "*true" in line)
+        assert anchor < alias, "the anchor has to come first"
+        assert yaml.safe_load(text)["outputs"]["emotion_inferences"] is False
+        report = tmp_path / "r.json"
+        result = CliRunner().invoke(app, ["screen", str(write(tmp_path, text)), "-o", str(report)])
+        assert result.exit_code == 2
+        assert f"the anchor '&true' on line {anchor + 1} is not accepted" in result.stderr
+        assert not report.exists()
+
+    def test_signs_inside_text_are_not_anchors(self, tmp_path: Path) -> None:
+        text = BASE.replace("Counts visitors.", '"&true R&D" # &a *b').replace("[EU]", "['*EU']")
+        system = load_declaration(write(tmp_path, text)).system
+        assert (system.purpose, system.deployment_jurisdictions) == ("&true R&D", ["*EU"])
+
+    def test_a_quoted_name_is_not_a_merge_key(self, tmp_path: Path) -> None:
         with pytest.raises(InputError, match="fields that are missing or not valid"):
             load_declaration(write(tmp_path, BASE + "'<<': {scope: {}}\n"))
 
@@ -284,8 +334,8 @@ class TestLineOf:
     def test_block_style(self, field: str, line: int, tmp_path: Path) -> None:
         assert load_declaration(write(tmp_path, BASE)).line_of(field) == line
 
-    def test_flow_style_and_alias(self, tmp_path: Path) -> None:
-        text = BASE + "inputs: {biometric: true,\n  other: &t x}\ndeployment_context: {other: *t}\n"
+    def test_flow_style(self, tmp_path: Path) -> None:
+        text = BASE + "inputs: {biometric: true,\n  other: x}\ndeployment_context: {other: x}\n"
         loaded = load_declaration(write(tmp_path, text))
         assert loaded.line_of("inputs.biometric") == 13
         assert loaded.line_of("inputs.other") == 14
