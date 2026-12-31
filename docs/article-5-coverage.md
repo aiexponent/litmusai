@@ -11,15 +11,15 @@ AI systems that deploy subliminal or manipulative techniques to materially disto
 
 **Declared in:** `influence`: `subliminal_techniques`, `manipulative_or_deceptive_techniques`, `materially_distorts_behaviour`, `significant_harm_likely`
 **Triggers:** a technique + material distortion + significant harm, all `yes` (RED); any of them `not_sure` and none `no` (AMBER)
-**Not answered:** the 1.1 proxies apply (behaviour predictions + emotional inference RED; behaviour predictions AMBER), with low confidence
-**Penalty:** Up to EUR 35M or 7% global turnover
+**Not answered:** the 1.1 proxies apply (behaviour predictions + emotional inference RED; behaviour predictions AMBER), with low confidence. The screen is then INCOMPLETE, which is not a pass
+**Penalty:** up to EUR 35M or 7% of worldwide annual turnover, whichever is higher; lower for SMEs (Art. 99(3), 99(6))
 
 ### 5.1.b: Exploitation of vulnerabilities
 AI systems that exploit vulnerabilities due to age, disability, or socioeconomic status.
 
 **Declared in:** `influence`: `exploits_vulnerability`, `materially_distorts_behaviour`, `significant_harm_likely`
 **Triggers:** exploitation + material distortion + significant harm, all `yes` (RED); any of them `not_sure` and none `no` (AMBER)
-**Not answered:** the 1.1 proxies apply (minors + behaviour predictions RED; minors + freetext output or vulnerable economic situation AMBER), with low confidence
+**Not answered:** the 1.1 proxies apply (minors + behaviour predictions RED; minors + freetext output or vulnerable economic situation AMBER), with low confidence. The screen is then INCOMPLETE, which is not a pass
 
 ### 5.1.ba: Non-consensual intimate material of identifiable persons
 Applies from 2 December 2026 (Article 113(a), as amended by Regulation (EU) 2026/1744).
@@ -80,7 +80,7 @@ Real-time biometric identification in publicly accessible spaces.
 
 ## Categories a ruleset does not cover
 
-The report always lists all ten categories. When the active ruleset has no rule for a category (for example a bring-your-own ruleset written before points (ba) and (bb) existed), that row stays Clear, its confidence is `low`, and its rationale says the category was not screened.
+The report always lists all ten categories. When the active ruleset has no rule for a category (for example a bring-your-own ruleset written before points (ba) and (bb) existed), the terminal and the Markdown report show that row as `NOT SCREENED`, and the screen is INCOMPLETE: it exits `4` under `--fail-on red` and `--fail-on amber` unless the threshold is met. In the JSON report the row keeps `verdict: clear` with `low` confidence and a rationale that says the category was not screened, and `summary.not_screened` names it.
 
 ## Regulatory References
 

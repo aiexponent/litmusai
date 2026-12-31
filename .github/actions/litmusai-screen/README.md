@@ -91,8 +91,12 @@ jobs:
 
 ## Example: upload SARIF to code scanning
 
-The job needs `security-events: write`. GitHub offers code scanning on public
-repositories, and on private repositories that have GitHub Code Security.
+The job needs `security-events: write`. On private repositories, code scanning
+needs a GitHub Code Security licence; see GitHub's page
+[About code scanning](https://docs.github.com/en/code-security/code-scanning/introduction-to-code-scanning/about-code-scanning).
+We ran this example on a pull request in a public repository: a red point
+showed as an error annotation, and an amber point and an incomplete screening
+status as warning annotations, each on its line of the declaration.
 
 ```yaml
 permissions:
