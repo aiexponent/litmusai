@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.3.0] - 2026-12-31
 
-> **LitmusAI 1.3.0 ships with reference ruleset `ruleset-2024-1689-v1.2`, unchanged (UNREVIEWED: internal panel authored, no external lawyer review). Apache 2.0, AS IS.** This release addresses findings L01 to L12 of an independent review of 1.2.1, and three more that we track as L14 to L16. L13, a user study and an accuracy test on cases labelled by counsel, is not part of it. From a declaration file under --fail-on red or amber, exit code 0 now means a complete screen that did not meet the threshold. Several changes break existing pipelines: read the migration section of `docs/release-notes-v1.3.0.md` before you upgrade. Verdicts are the same as 1.2.1 on all 175 verification cases.
+> **LitmusAI 1.3.0 ships with reference ruleset `ruleset-2024-1689-v1.2`, unchanged (UNREVIEWED: internal panel authored, no external lawyer review). Apache 2.0, AS IS.** This release addresses findings L01 to L12 of an independent review of 1.2.1, and four more that we track as L14 to L17. L13, a user study and an accuracy test on cases labelled by counsel, is not part of it. From a declaration file under --fail-on red or amber, exit code 0 now means a complete screen that did not meet the threshold. Several changes break existing pipelines: read the migration section of `docs/release-notes-v1.3.0.md` before you upgrade. Verdicts are the same as 1.2.1 on all 175 verification cases.
 
 ### Added
 
@@ -57,7 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When `litmus screen`, `litmus export` or `litmus portfolio` fails, the error says that no report was written, and whether a file from an earlier run is at the `--output` path.
 - **Every failure is one line that says what is wrong and how to fix it, with exit code 2.** A missing output folder or an invalid ruleset used to print a Python traceback and exit 1, the code for "threshold met". An unexpected internal error also exits 2.
 - Files are read and written as UTF-8 on every platform. On Windows, earlier versions used the system code page.
-- The lowest supported typer version is 0.12.4 (was 0.12).
+- The lowest supported typer version is 0.18.0 (was 0.12). Installing 1.3.0 upgrades an older typer.
 
 - **A signature block is reported as declared, not verified.** LitmusAI checks only that the block is well formed.
   - `signature_status` in a report is `declared` (was `verified`), and the label says "review declared, identity unverified".
@@ -77,6 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **With an old typer beside a new click, no screen ran and the exit code was 0 (L17).** With typer 0.12 and click 8.3 or later, both allowed by releases 1.0.0 to 1.2.1, `litmus screen` printed the version and exited `0`, whatever the file said. A missing file and a mistyped `--fail-on` did the same. 1.3.0 needs typer 0.18.0 or newer, which works with every click version it allows today. A default install gets a newer typer and was not affected.
 - **A declaration that repeats a key is refused** with exit code 2, and the error names the key and the line. Earlier versions kept the last of the two and said nothing, so a second `outputs:` block could hide an answer.
 - **A declaration that uses a YAML merge key (`<<`) is refused** with exit code 2, and the error names the line. An empty block next to a merged one could hide an answer. Write the fields out in full.
 - **A declaration that uses a YAML anchor or alias (`&name`, `*name`) is refused** with exit code 2, and the error names the line. An alias named like an answer, such as `*true`, could stand for the opposite. Write the fields out in full, and put quotes around text that starts with `&` or `*`.
@@ -124,7 +125,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `litmus export` and `litmus debug` print the point label that a report file holds. `litmus verify` covers the declared input only, so it does not notice a label that someone changed.
 - `litmus verify` compares the declared input with the hash in the report. A file with a fact line deleted can have the same hash as the full file, and the status it prints is the one stored in the report.
 - Accuracy on systems outside the 175 test cases has not been measured.
-- With typer 0.12.4 together with click 8.2 or later, both inside the declared dependency ranges, `litmus --help` and usage errors exit `2` with an unexpected error. Screens are not affected. A default install resolves a current typer and is not affected. A fix is planned for 1.3.1.
 
 ## [1.2.1] - 2026-11-03
 

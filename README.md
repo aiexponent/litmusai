@@ -45,7 +45,7 @@ Built by [AI Exponent LLC](https://aiexponent.com). Apache 2.0. Runs entirely of
 
 ## Quick Start
 
-> **Upgrading from 1.2.1 or earlier?** From a declaration file under `--fail-on red` or `amber`, exit code `0` now means a complete screen below the threshold. Exit code `4` is new: the screen is incomplete. Expect most existing files to be incomplete at first: 172 of our own 175 test files are. State every fact and answer all five influence questions. If you do not know an influence answer, write `not_sure`, not `no`. Some runs that passed before will stop with `1`, `2` or `4`. Read the [migration notes](https://github.com/aiexponent/litmusai/blob/v1.3.0/docs/release-notes-v1.3.0.md#migration) before you upgrade a pipeline. Releases 1.0.0 to 1.2.1 could exit `0` on a screen that was not complete. The release notes say how.
+> **Upgrading from 1.2.1 or earlier?** From a declaration file under `--fail-on red` or `amber`, exit code `0` now means a complete screen below the threshold. Exit code `4` is new: the screen is incomplete. Expect most existing files to be incomplete at first: 172 of our own 175 test files are. State every fact and answer all five influence questions. If you do not know an influence answer, write `not_sure`, not `no`. Some runs that passed before will stop with `1`, `2` or `4`. Read the [migration notes](https://github.com/aiexponent/litmusai/blob/v1.3.0/docs/release-notes-v1.3.0.md#migration) before you upgrade a pipeline. Releases 1.0.0 to 1.2.1 could exit `0` on a screen that was not complete. The release notes say how. With typer 0.12 beside click 8.3 or later, those releases ran no screen at all and exited `0`, so 1.3.0 needs typer 0.18.0 or newer.
 >
 > **Using the GitHub Action at a tag before v1.3.0?** Those tags install the latest `litmus-screener`, so on a fresh runner your workflow runs 1.3.0 from the moment it is on PyPI, exit code `4` included, without a change on your side. Pin the Action to `@v1.3.0` and complete the declaration.
 >
@@ -389,7 +389,6 @@ What this means in practice:
 - **A custom rule that never fires counts as covering its point.** LitmusAI checks that a ruleset has at least one rule for each Article 5 point. It does not check whether the rules are good. A rule that can never give red or amber still counts.
 - **Signatures are not cryptographically checked.** LitmusAI checks that a signature block is well formed, and reports say "review declared, identity unverified".
 - **An edited report can carry a changed point label.** `litmus export` and `litmus debug` print the label that the report file holds for each point. `litmus verify` covers the declared input only, so it does not notice a label that someone changed in the file.
-- **`litmus --help` fails with typer 0.12.4 beside click 8.2 or later.** It exits `2` with an unexpected error, and so do usage errors. Screens are not affected, and a default install is not affected. A fix is planned for 1.3.1.
 - **Accuracy on real systems has not been measured.** The 175 cases are worked examples, not a sample of real systems, and nobody has tested how users read the output. A user study is planned.
 
 ---

@@ -23,6 +23,7 @@ All eight releases on PyPI before this one: 1.0.0, 1.0.1, 1.1.0, 1.1.1, 1.1.2, 1
 - Reproduced on each of the eight published packages: the untouched starter exits `0`; an unknown or uppercase `--fail-on` value exits `0` on a RED verdict; `litmus use-ruleset` does not change what `litmus screen` uses; the quick screen misses systems described in words outside its keyword list.
 - Reproduced on each of the eight: a fact that is left out of the file is read as `false` without a word.
 - Reproduced on 1.0.0, 1.1.3 and 1.2.1: a file passed together with `--describe` is ignored; a rule with a broken expression is skipped, and `litmus verify-ruleset` accepts the ruleset.
+- Reproduced on each of the eight with typer 0.12.5 and click 8.3.0: no screen runs. `litmus screen` prints the version and exits `0`, whatever the file says. A default install gets a newer typer and is not affected.
 - The "signature verified" wording is in the source of all eight.
 - The `influence` and `scope` questions exist only in 1.2.0 and 1.2.1.
 
@@ -46,7 +47,7 @@ Code `4` is new. When more than one code applies, `2` comes before `1`, and `1` 
 
 ## What changed, by finding
 
-L01 to L13 are the review's ids. L14 to L16 are ids we added. L13, a user study and an accuracy test on cases labelled by counsel, is not part of this release.
+L01 to L13 are the review's ids. L14 to L17 are ids we added. L13, a user study and an accuracy test on cases labelled by counsel, is not part of this release.
 
 - **L01. `--fail-on` is checked.** It takes `red`, `amber` or `none`, in any letter case. Anything else exits `2`. In 1.2.1, `--fail-on redd` and `--fail-on RED` both exited `0` on a RED verdict.
 - **L02. `litmus screen` takes exactly one input.** A file together with `--describe`, neither of them, or a blank description exits `2`. In 1.2.1 the file was ignored when both were given.
@@ -62,6 +63,7 @@ L01 to L13 are the review's ids. L14 to L16 are ids we added. L13, a user study 
 - **L12. Errors are one line.** A failure says what is wrong and how to fix it, and exits `2`. `litmus --debug <command>` adds the Python traceback.
 - **L14. A signature block is reported as declared.** Versions 1.0.0 to 1.2.1 printed "signature verified", status "verified" and "ruleset_legal_status: REVIEWED" for any custom ruleset with a filled-in signature block. No signature, signer or review was checked. 1.3.0 says "review declared, identity unverified". If you shared a report made with such a ruleset, tell the people who received it.
 - **L16. A file that can hide an answer is refused.** A declaration that repeats a key or uses a YAML merge key (<<) is refused with exit 2, because either can hide an answer. The same goes for anchors, aliases and a few other YAML forms listed under Migration, and for a ruleset that repeats a JSON key.
+- **L17. An old typer beside a new click no longer switches the screen off.** With typer 0.12 and click 8.3 or later, no screen ran and the exit code was `0`. 1.3.0 needs typer 0.18.0 or newer. We ran a red, a clear, an incomplete and a missing file, and a mistyped `--fail-on`, with every typer release from 0.18.0 to 0.35.0 and every click release from 8.1.0 to 8.5.1 that can be installed together. The exit code was right each time.
 
 Also in this release:
 
@@ -315,7 +317,9 @@ On a self-hosted runner that keeps files between jobs, pass `ruleset`, or add a 
 
 ### Packaging
 
-The lowest supported typer version is 0.12.4 (was 0.12).
+The lowest supported typer version is 0.18.0 (was 0.12). Installing 1.3.0 upgrades an older typer.
+
+If a requirements or constraints file pins typer below 0.18.0, pip reports a conflict and does not install 1.3.0. Raise or remove the pin.
 
 ## Known limits
 
@@ -332,8 +336,7 @@ The lowest supported typer version is 0.12.4 (was 0.12).
 
 ## Known issues
 
-- **`litmus --help` fails with an old typer beside a new click.** With typer 0.12.4 together with click 8.2 or later, both inside the declared dependency ranges, `litmus --help` and usage errors exit `2` with an unexpected error. Screens are not affected. A default install resolves a current typer and is not affected. A fix is planned for 1.3.1.
-- **A custom rule that compares a true-or-false fact with text still loads and never fires.** `system.outputs.emotion_inferences == "yes"` passes `litmus verify-ruleset`, and the rule does not fire when the fact is `true`. Compare facts with `true` or `false`.
+- **A custom rule that compares a true-or-false fact with text still loads, and does not work.** With `==`, as in `system.outputs.emotion_inferences == "yes"`, it never fires. With `!=` it always fires. `litmus verify-ruleset` accepts both. Compare facts with `true` or `false`.
 - **Fourteen fact fields in the starter file have no comment yet.** They are `biometric`, `facial_images`, `scraped_internet_data`, `individual_scores`, `behaviour_predictions`, `criminal_risk_predictions`, `sensitive_attribute_classifications`, `freetext_generations`, `workplace`, `education`, `public_space`, `real_time_operation`, `law_enforcement_use` and `healthcare`.
 
 ## Upgrade
