@@ -45,6 +45,18 @@ Built by [AI Exponent LLC](https://aiexponent.com). Apache 2.0. Runs entirely of
 
 ## Quick Start
 
+> **If you use 1.2.1 or earlier to gate a deployment, read this first.** An independent review of the published 1.2.1 package found ways a screen can exit `0` when it should not. We plan to fix the unanswered-question, ruleset and `--fail-on` problems below in 1.3.0. The quick screen will still match keywords; the plan is to label it a preview. Until then:
+>
+> - **Screen a YAML declaration, not free text.** The quick screen (`--describe`) matches English keywords and misses systems described in different words.
+> - **Do not pass a file and `--describe` together.** The file is ignored.
+> - **Answer the questions before you rely on a result.** Fill in all the `influence` questions, for points (a) and (b), and every `scope` question that applies to your system. If you screen the `litmus init` starter without filling it in, the run exits `0`.
+> - **Pass a custom ruleset with `--ruleset` on every run.** `litmus use-ruleset` does not change what `litmus screen` uses. Only `litmus --version` reads the saved selection.
+> - **Test a custom ruleset on a system you know is prohibited.** A rule with a broken expression is skipped without an error, and `litmus verify-ruleset` does not catch it.
+> - **Check the spelling of `--fail-on`.** An unknown value such as `redd`, or uppercase `RED`, raises no error, and the run exits `0` even on a RED verdict.
+> - **Do not treat exit code `0` as an approval or a legal clearance.**
+>
+> Affected versions: every release from 1.0.0 to 1.2.1. We reproduced the problems on the published packages. The `influence` and `scope` questions exist only in 1.2.0 and 1.2.1.
+
 ```bash
 pip install litmus-screener   # the brand is "LitmusAI"; the PyPI distribution is "litmus-screener"
 ```
@@ -93,7 +105,7 @@ graph TB
     subgraph Core ["2. Deterministic Screening Engine"]
         AST["Safe AST Evaluator<br/><em>(Constrained expressions, zero eval, zero Python execution)</em>"]
         RULE["Article 5 Reference Ruleset<br/><em>(38 rules covering 5.1.a to 5.1.h, 5.1.ba and 5.1.bb)</em>"]
-        BYO["Bring-Your-Own Ruleset<br/><em>(Optional lawyer-signed JSON via litmus use-ruleset)</em>"]
+        BYO["Bring-Your-Own Ruleset<br/><em>(Optional lawyer-signed JSON via --ruleset)</em>"]
     end
 
     subgraph Integrity ["3. Verification & Scoring"]
@@ -127,7 +139,7 @@ graph TB
 - **Deterministic by Design**: Same input + same ruleset = identical output, guaranteed across platforms.
 - **Zero Network Calls (NFR-8)**: 100% offline execution. No telemetry, no telemetry pings, no crash reports. Your architecture and prompts never leave your local machine (enforced in CI via `pytest-socket`).
 - **Cryptographic Tamper-Evidence**: Generates a canonical RFC 8785 SHA-256 digest on every report. Verify report integrity anytime via `litmus verify <report>`.
-- **Bring-Your-Own-Ruleset (BYO)**: Legal counsel can author, sign, and distribute custom rulesets. Once activated (`litmus use-ruleset`), reports show `(SIGNED by: Counsel)` rather than `UNREVIEWED` in the provenance line.
+- **Bring-Your-Own-Ruleset (BYO)**: Legal counsel can author and distribute custom rulesets. Pass the file with `--ruleset` on each `litmus screen` run. In 1.2.1, `litmus use-ruleset` does not change what `screen` uses: without `--ruleset`, `screen` runs the bundled ruleset. If the file has a signature block, the report's provenance line reads `(SIGNED by: <signer> · <date> · signature verified)` in place of `UNREVIEWED`. LitmusAI checks only that the block is well formed. It does not check the signature, the signer or the review, so do not read that line as proof of a legal review.
 - **Multi-Format Export**: Native support for rich console output, machine-readable JSON, Markdown documentation, and SARIF 2.1.0.
 
 ---
@@ -417,7 +429,7 @@ LitmusAI implements deterministic UNIX exit codes for scripting and CI gates:
 | `litmus verify <report>` | Validate cryptographic SHA-256 integrity against the original inputs. |
 | `litmus portfolio <directory>` | Batch-screen an entire portfolio of `system.yaml` definitions. |
 | `litmus debug <report>` | Print step-by-step rule firing trace and variable evaluation states. |
-| `litmus use-ruleset <path>` | Install and activate a custom or lawyer-signed ruleset. |
+| `litmus use-ruleset <path>` | Save a custom or lawyer-signed ruleset as the selection that `litmus --version` reports. In 1.2.1, `litmus screen` ignores it; pass `--ruleset`. |
 | `litmus verify-ruleset <path>` | Validate structural integrity and digital signature of a ruleset file. |
 | `litmus ruleset-info` | Display metadata, version, and legal review provenance of the active ruleset. |
 | `litmus diff-ruleset <old> <new>` | Structural diff between two ruleset versions with breaking-change alerts. |
