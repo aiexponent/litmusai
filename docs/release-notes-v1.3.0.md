@@ -200,9 +200,13 @@ incomplete systems/old.yaml
 
 **A ruleset with no rules for a point.** If your ruleset has no rule for one or more of the ten Article 5 points, every screen with it is incomplete and those points show `NOT SCREENED`. Add at least one rule for each point. A ruleset written before points (ba) and (bb) existed is the likely case.
 
+### Runs that now exit 1
+
+**`--fail-on` in upper case.** Upper case is accepted now, so `--fail-on RED` gates as you meant it to: a run that exited `0` on a RED verdict exits `1`. An incomplete screen whose verdict meets the threshold exits `1` too, not `4`.
+
 ### Runs that now exit 2
 
-**A typing error or unsupported value in `--fail-on`.** `redd`, `high` and the like exited `0` in 1.2.1. Use `red`, `amber` or `none`. Upper case is accepted now, so `--fail-on RED` gates as you meant it to: a run that exited `0` on a RED verdict exits `1`.
+**A typing error or unsupported value in `--fail-on`.** `redd`, `high` and the like exited `0` in 1.2.1. Use `red`, `amber` or `none`, in any letter case.
 
 **A path together with `--describe`.** Pass one or the other. A script that passed both was screening the text and ignoring the file.
 
@@ -318,6 +322,7 @@ The lowest supported typer version is 0.12.4 (was 0.12).
 - **Signatures are not cryptographically checked.** "Review declared" means the ruleset file contains a signature block naming a signer and a date. LitmusAI checks that the block is well formed. It does not check the signature, who the signer is, whether they are qualified, or whether they reviewed the rules. Confirm those with the signer before you rely on the ruleset.
 - **Every answer is self-declared.** `COMPLETE` means the required answers are present. LitmusAI did not check that they are true.
 - **Point (f) reads one field.** Only `outputs.emotion_inferences` is screened for emotion inference. A file that sets `inputs.emotional_state_inference` and leaves `outputs.emotion_inferences` at `false` comes back clear on point (f). Set both if your system infers emotions.
+- **`litmus verify` does not tell you the status of a file.** It compares the declared input with the hash in the report. A file with a fact line deleted can have the same hash as the full file, because a missing fact is read as `false`, and the status that `verify` prints is the one stored in the report. Screen the file again to know its status.
 - **An edited report can carry a changed point label.** `litmus export` and `litmus debug` print the label that the report file holds for each point. `litmus verify` covers the declared input only, so it does not notice a label that someone changed in the file.
 - **Accuracy outside the test cases has not been measured.** The 175 cases are worked examples from the Commission's guidelines (150) and from the recitals of Regulation (EU) 2026/1744 (25), not a sample of real systems. A user study is planned.
 

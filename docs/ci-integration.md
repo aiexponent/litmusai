@@ -180,7 +180,7 @@ Screens every `.yaml` and `.yml` file in a folder. Subfolders are not scanned.
 
 It exits `2` when any file cannot be screened. That includes a YAML file in the folder that is not a declaration, such as a `docker-compose.yml`, so keep declarations in a folder of their own.
 
-`--output` writes one JSON object: `portfolio_version`, `litmusai_version`, `generated_at`, the `ruleset` used, `counts`, and `files`. Each entry in `files` has a `path`, a `status` of `screened` or `error`, and the `report` or the `error`. To gate on a portfolio, read it:
+`--output` writes one JSON object: `portfolio_version`, `litmusai_version`, `generated_at`, the `ruleset` used, `counts`, and `files`. Each entry in `files` has a `path`, a `status` of `screened` or `error`, and the `report` or the `error`. `counts.clear` counts every file whose verdict is clear, incomplete ones included, so do not gate on `counts` alone. Read `report.summary.screening_status` of each file. To gate on a portfolio, read it:
 
 ```bash
 jq -e '.counts.errors == 0 and ([.files[].report.summary | select(.screening_status != "complete" or .overall_verdict != "clear")] | length == 0)' portfolio-report.json

@@ -49,6 +49,8 @@ Screening status: INCOMPLETE. This is not a pass.
 
 LitmusAI checks that a ruleset has at least one rule for each Article 5 point. It does not check whether the rules are good. A rule that can never give red or amber still counts. So with a custom ruleset, "complete" means that every point has a rule, and no more than that. Test your ruleset on a system you know is prohibited.
 
+`litmus verify-ruleset` does not check coverage. It prints `Schema valid` for a ruleset with one rule, and `litmus use-ruleset` saves it. The first notice comes when you screen with it.
+
 ### Expression language
 
 Rules use a constrained expression language (not Python). Supported:

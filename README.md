@@ -136,14 +136,22 @@ Exit code `4` means the screen is incomplete. A CI step that runs this command f
 Open `system.yaml` and describe your system:
 
 - Replace `name`, `purpose` and `system_description` with your own text.
-- Put your own values in `version`, `provider` and `deployer`. The screen does not check them. The bundled rules do not read them, or `mitigations` and `metadata`; all five are kept in the report for the reader.
-- Set the `true` or `false` facts under `inputs`, `outputs`, `deployment_context` and `generative_media` to what is true for your system. Do not delete a line. A fact that is not in the file makes the screen incomplete.
+- Put your own values in `version`, `provider` and `deployer`. The screen does not check them. The bundled rules read none of the three, and they do not read `mitigations` or `metadata` either. All five are kept in the report for the reader.
+- Set the `true` or `false` facts under `inputs`, `outputs`, `deployment_context` and `generative_media` to what is true for your system. Do not delete a line. A fact that is not in the file makes the screen incomplete. The `other:` lines count as facts here.
 - `subject_population.categories` needs at least one entry. It names the people the results are about, not the people who operate the system. Use `other` when the results are not about people.
 - `deployment_context` says where the system is used.
 - Answer all five `influence` questions with `yes`, `no` or `not_sure`. If you do not know, answer `not_sure`, not `no`.
 - Answer the `scope` questions that concern your system. Leave the others at `not_answered`.
 
-The walk-through describes an invoice sorting tool. An accounts team uses it at work, its results are about invoices and not about people, and it influences nobody's decisions. These are the lines that change. Every other line of the starter stays as it is, `version`, `provider` and `deployer` included:
+If your system infers emotions, set `outputs.emotion_inferences: true`. `inputs.emotional_state_inference` alone, or a sentence in `system_description`, gives CLEAR on point (f) with high confidence and exit 0.
+
+What a missing line does depends on the line:
+
+- **Exit `4`, incomplete:** a fact under `inputs`, `outputs`, `deployment_context` or `generative_media`, the `other:` lines included, or an `influence` answer.
+- **Exit `2`, an error:** `name`, `version`, `provider`, `purpose`, `system_description`, `deployment_jurisdictions`, `output_consumed_in_eu` or `subject_population`. The bundled rules do not read `deployment_jurisdictions` or `output_consumed_in_eu`, but the file needs them.
+- **Optional:** `deployer`, `mitigations`, `metadata` and the `scope` block. A `scope` question that is not in the file is listed as an open question.
+
+The walk-through describes an invoice sorting tool. An accounts team uses it at work, its results are about invoices and not about people, and it influences nobody's decisions. These are the lines that change. Every other line of the starter stays as it is, `version`, `provider` and `deployer` included. Change these lines in place. Do not replace a whole block with the block below:
 
 ```yaml
 name: "Invoice Router"
@@ -210,7 +218,7 @@ Not legal advice. Not a notified body.
 
 `COMPLETE` means the answers the screen needs are present. It does not mean they are true, and it is not a legal opinion. The nine open questions are the `scope` questions left at `not_answered`. They do not block the status. In this walk-through none of them can change a verdict: we tried `yes`, `no` and `not_sure` on each, and every point stayed clear. When a point is amber or red, the Markdown report lists the open questions that belong to it.
 
-An AMBER or RED verdict adds the line `Requires legal review before deployment.` A RED verdict exits `1` under the default `--fail-on red`. An AMBER verdict exits `0` unless you pass `--fail-on amber`.
+An AMBER or RED verdict adds the line `Requires legal review before deployment.` A RED verdict exits `1` under the default `--fail-on red`. An AMBER verdict exits `0` unless you pass `--fail-on amber`. So under the default, a run that says `Requires legal review before deployment.` can still exit `0`. For a gate, use `--fail-on amber`.
 
 ### 6. Export the report
 
@@ -226,6 +234,8 @@ Exported to report.sarif (sarif)
 VERIFIED: input hash matches. This covers the declared input only.
 Screening status: COMPLETE
 ```
+
+`litmus verify` compares the declared input with the hash in the report. It does not cover the verdict, the ruleset or the screening status. A file with a fact line deleted can have the same hash as the full file, because a missing fact is read as `false`, and the status that `verify` prints is the one stored in the report. Screen the file again to know its status. Without a declaration, `litmus verify <report>` checks the copy of the input stored inside the report, which says nothing about any file on disk.
 
 The JSON report records the status in `summary.screening_status`. To use LitmusAI in a pipeline, see [CI/CD Integration & Exit Codes](#cicd-integration--exit-codes).
 
@@ -319,8 +329,8 @@ graph TB
 
 - **All ten Article 5 points**: The reference ruleset has rules for every prohibited practice under Article 5(1), points (a) to (h) plus (ba) and (bb) from Regulation (EU) 2026/1744. A report run before 2 December 2026 says that the two new points apply from that date. How well each point is detected is measured, and limited; see [Known limits](#known-limits).
 - **Deterministic by Design**: Same input + same ruleset = the same verdicts and the same input hash. The test suite runs on Linux, macOS and Windows.
-- **Zero Network Calls**: 100% offline execution. No telemetry, no telemetry pings, no crash reports. Your architecture and prompts never leave your local machine (the CI tests run with network access disabled).
-- **Input hash on every report**: Each report carries a canonical RFC 8785 SHA-256 digest of the declared input. `litmus verify <report>` checks the declared input against the hash in the report. It does not cover the verdict or the ruleset.
+- **Zero Network Calls**: 100% offline execution. No telemetry and no crash reports. Your architecture and prompts never leave your local machine (the CI tests run with network access disabled).
+- **Input hash on every report**: Each report carries a canonical RFC 8785 SHA-256 digest of the declared input. `litmus verify <report> <declaration>` compares the declared input with the hash in the report. It does not cover the verdict, the ruleset or the screening status. Without a declaration, `litmus verify <report>` checks the copy of the input stored inside the report, which says nothing about any file on disk.
 - **Bring-Your-Own-Ruleset (BYO)**: Legal counsel can author and distribute custom rulesets. Pass the file with `--ruleset` for one run, or save it with `litmus use-ruleset`. The saved selection applies to every command until you run `litmus use-ruleset --reset`, and every run prints the ruleset and where it came from. If the file has a signature block, reports then show "review declared, identity unverified" with the declared signer. LitmusAI checks that the block is well formed. It does not check the signature, the signer or the review. A custom ruleset needs rules for all ten points, or the screen is incomplete.
 - **Multi-Format Export**: Native support for rich console output, machine-readable JSON, Markdown documentation, and SARIF 2.1.0.
 
@@ -363,6 +373,7 @@ The 1.2.0 run used the tester's answers to the new `influence` and `scope` quest
 
 What this means in practice:
 
+- **`litmus verify` does not tell you the status of a file.** It compares the declared input with the hash in the report. A file with a fact line deleted can have the same hash as the full file, because a missing fact is read as `false`, and the status that `verify` prints is the one stored in the report. Screen the file again to know its status.
 - **A stored JSON report can be edited by hand.** Treat a report as a record of a run, and run `litmus screen` again when it matters: `litmus verify` checks only the declared input against the hash.
 - **Answer the `influence` questions.** A file that leaves them at `not_answered` keeps the 1.1 verdict on points (a) and (b), which missed 6 of 7 expected prohibitions there, and reports low confidence. From 1.3.0 the screen is also INCOMPLETE.
 - **Exceptions:** facts that take a system outside a point clear it; exceptions that need evidence (human assessment, medical or safety reasons, dataset labelling, the (h)(i) to (iii) objectives) give AMBER for a reviewer. Most of the 29 over-cautious results are of this kind.
@@ -654,7 +665,7 @@ jobs:
           fail-on: amber       # fail on RED or AMBER, and on a screen that is not complete
 ```
 
-The step fails unless the screening status is `complete`. When the verdict meets the threshold, the log says so first:
+Under `fail-on: red` or `amber`, the step fails unless the screening status is `complete`. Under `fail-on: none`, an incomplete screen passes with a warning. When the verdict meets the threshold, the log says so first:
 
 ```text
 ::error::LitmusAI: the verdict is "red" and meets the fail-on threshold. Get legal review before deployment.
@@ -690,12 +701,12 @@ When more than one code applies, `2` comes before `1`, and `1` before `4`. An in
 | `litmus screen --describe "<text>"` | Preview from free text. Matches English keywords only and does not understand denials. Not for gating. |
 | `litmus init` | Write a starter `system.yaml` template in the current directory. |
 | `litmus export <report> -o <file> --format <fmt>` | Convert a report to `json`, `markdown` or `sarif`. `--source-path` names the declaration for SARIF when the report does not record it. |
-| `litmus verify <report> [system.yaml]` | Check the declared input against the hash in the report. It does not cover the verdict or the ruleset. Prints `MISMATCH` and exits `3` when they differ. |
+| `litmus verify <report> [system.yaml]` | Compare the declared input with the hash in the report. It does not cover the verdict, the ruleset or the screening status: a file with a fact line deleted can have the same hash as the full file, and the status printed is the one stored in the report. Without a declaration, it checks the copy of the input stored inside the report. Prints `MISMATCH` and exits `3` when they differ. |
 | `litmus portfolio <directory>` | Screen every `.yaml` and `.yml` file in a folder. Subfolders are not scanned. A report, not a gate. |
 | `litmus debug <report>` | Print the rule-firing trace of a report. |
 | `litmus use-ruleset <path>` | Save a custom ruleset as the one every command uses. `screen`, `portfolio`, `ruleset-info` and `--version` all read it. Refuses a ruleset that is not valid. |
 | `litmus use-ruleset --reset` | Remove the saved ruleset and use the bundled one again. |
-| `litmus verify-ruleset <path>` | Check a ruleset's structure and rule expressions. Does not check signatures. |
+| `litmus verify-ruleset <path>` | Check a ruleset's structure and rule expressions. Does not check signatures, or that all ten points have a rule. |
 | `litmus ruleset-info [path]` | Show the version, rule counts, source and declared signer of the ruleset in use, or of the file given. |
 | `litmus diff-ruleset <old> <new>` | Structural diff between two rulesets. Exits `0` when they are the same, `1` when they differ, `2` on an error. |
 | `litmus --version` | Print the package version, the ruleset version, its legal review status and where it came from. |

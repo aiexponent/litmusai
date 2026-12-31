@@ -109,6 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The quick start says what to put in `version`, `provider`, `deployer` and `subject_population`, and its example sets `workplace: true` and the subject `other`, as the template comments ask.
 - The workflow in the README is the one in `docs/ci-integration.md`: the same trigger, permissions and file name, with `persist-credentials: false` on the checkout step. The SARIF workflow, with its upload step, is in the guide.
 - The CI command for other pipelines uses `--fail-on amber`. With `--fail-on red` and `--quiet`, an AMBER verdict left a green job and a silent log.
+- The README says what `litmus verify` does not cover, which missing lines give exit 4, which give exit 2 and which are optional, and that the Action passes an incomplete screen with a warning under `fail-on: none`.
 - The migration notes give the lines to add to a file written before 1.1.0, an `influence` block for a file written before 1.2.0, and a loop that lists the incomplete files in a folder.
 
 ### Known limits
@@ -120,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A custom rule that can never give red or amber still counts as covering its point.
 - Point (f) reads `outputs.emotion_inferences` only. A file that sets `inputs.emotional_state_inference` and leaves `outputs.emotion_inferences` at `false` comes back clear on point (f).
 - `litmus export` and `litmus debug` print the point label that a report file holds. `litmus verify` covers the declared input only, so it does not notice a label that someone changed.
+- `litmus verify` compares the declared input with the hash in the report. A file with a fact line deleted can have the same hash as the full file, and the status it prints is the one stored in the report.
 - Accuracy on systems outside the 175 test cases has not been measured.
 
 ## [1.2.1] - 2026-11-03

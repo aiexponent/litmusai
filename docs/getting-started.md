@@ -85,12 +85,14 @@ If your system infers emotions, set `outputs.emotion_inferences`. Point (f) read
 
 A screen is incomplete when any of these is true:
 
-- a fact under `inputs`, `outputs`, `deployment_context` or `generative_media` is not in the file. The status block names it as `<field>: not in the file`, and the screen reads it as `false`;
+- a fact under `inputs`, `outputs`, `deployment_context` or `generative_media` is not in the file, the `other:` lines included. The status block names it as `<field>: not in the file`, and the screen reads it as `false`;
 - an `influence` question has the value `not_answered`, or its line is missing from the file;
 - `name`, `purpose` or `system_description` still has the `litmus init` text, or holds only spaces;
 - the ruleset in use has no rules for one of the ten points. The bundled ruleset covers all ten.
 
-Unanswered `scope` questions do not make a screen incomplete. The report lists them as open questions, because an answer can change a verdict.
+Unanswered `scope` questions do not make a screen incomplete, and neither does a missing `scope` block. The report lists them as open questions, because an answer can change a verdict. `deployer`, `mitigations` and `metadata` can be left out too.
+
+A missing `name`, `version`, `provider`, `purpose`, `system_description`, `deployment_jurisdictions`, `output_consumed_in_eu` or `subject_population` is bad input, and the run stops with exit code `2`.
 
 A question left with no value at all, such as `significant_harm_likely:` with nothing after the colon, is not an unanswered question. It is bad input, and the run stops with exit code `2`. So does an empty `name`, `purpose` or `system_description` (`""`).
 
