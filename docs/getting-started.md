@@ -38,7 +38,7 @@ Created system.yaml. Edit it, then run: litmus screen system.yaml
 
 ### 2. Screen the starter once
 
-The starter describes no real system. Screen it before you edit it, so you know what an incomplete screen looks like:
+The starter describes no real system. Screen it before you edit it:
 
 ```bash
 litmus screen system.yaml
@@ -59,7 +59,7 @@ Screening status: INCOMPLETE. This is not a pass.
   Fill these in, then screen again.
 ```
 
-This is the middle of the output. The ruleset lines come before it, and the open `scope` questions and the table of ten points after it. Every row of the table reads `CLEAR (incomplete)`, and the run ends with:
+This is the middle of the output. The ruleset lines come before it. The open `scope` questions and the table of ten points come after it. Every row of the table reads `CLEAR (incomplete)`, and the run ends with:
 
 ```text
 Overall verdict: CLEAR on partial answers (not a pass)
@@ -75,13 +75,17 @@ The exit code is `4`.
 
 Open `system.yaml`. The comments in the file say what each field and question means.
 
-1. Replace `name`, `purpose` and `system_description` with your own text.
-2. Set the `true` or `false` facts under `inputs`, `outputs`, `deployment_context` and `generative_media`.
-3. Answer all five `influence` questions with `yes`, `no` or `not_sure`. They belong to points (a) and (b) of Article 5(1). If you do not know, answer `not_sure`, not `no`.
-4. Answer the `scope` questions that concern your system, and leave the others at `not_answered`.
+1. Replace `name`, `purpose` and `system_description` with your own text. Put your own values in `version`, `provider` and `deployer` too. The screen does not check those three, and the bundled rules do not read them.
+2. Set the `true` or `false` facts under `inputs`, `outputs`, `deployment_context` and `generative_media` to what is true for your system. Do not delete a line. A fact that is not in the file makes the screen incomplete.
+3. Give `subject_population.categories` at least one entry: the people the results are about, not the people who operate the system. Use `other` when the results are not about people.
+4. Answer all five `influence` questions with `yes`, `no` or `not_sure`. They belong to points (a) and (b) of Article 5(1). If you do not know, answer `not_sure`, not `no`.
+5. Answer the `scope` questions that concern your system, and leave the others at `not_answered`.
+
+If your system infers emotions, set `outputs.emotion_inferences`. Point (f) reads that field only; `inputs.emotional_state_inference` alone does not trigger it.
 
 A screen is incomplete when any of these is true:
 
+- a fact under `inputs`, `outputs`, `deployment_context` or `generative_media` is not in the file. The status block names it as `<field>: not in the file`, and the screen reads it as `false`;
 - an `influence` question has the value `not_answered`, or its line is missing from the file;
 - `name`, `purpose` or `system_description` still has the `litmus init` text, or holds only spaces;
 - the ruleset in use has no rules for one of the ten points. The bundled ruleset covers all ten.
@@ -90,7 +94,7 @@ Unanswered `scope` questions do not make a screen incomplete. The report lists t
 
 A question left with no value at all, such as `significant_harm_likely:` with nothing after the colon, is not an unanswered question. It is bad input, and the run stops with exit code `2`. So does an empty `name`, `purpose` or `system_description` (`""`).
 
-Write plain YAML. LitmusAI refuses a declaration that repeats a key or uses a merge key (`<<`), an anchor or an alias, with exit code `2`. Text inside a text field is a note and is not read as an answer: `other: "dashboard, emotion_inferences: true"` does not set `emotion_inferences`.
+Write plain YAML. LitmusAI refuses a declaration that repeats a key or uses a merge key (`<<`), an anchor or an alias, with exit code `2`. It also refuses a file larger than 1 MB, and a file with a character that changes the order text is shown in (U+202A to U+202E, U+2066 to U+2069). Text inside a text field is a note and is not read as an answer: `other: "dashboard, emotion_inferences: true"` does not set `emotion_inferences`.
 
 ### 4. Screen again
 
@@ -99,7 +103,7 @@ litmus screen system.yaml --output report.json
 echo $?
 ```
 
-For a system whose `influence` answers are all `no` and whose facts are all `false`, the status block reads:
+For a system whose `influence` answers are all `no` and whose facts are all in the file and `false`, the status block reads:
 
 ```text
 Screening status: COMPLETE
@@ -107,7 +111,7 @@ Screening status: COMPLETE
   Open questions: 9. They do not block this status, but an answer can change a verdict:
 ```
 
-The nine `scope` questions are listed under it. The run ends with:
+The nine `scope` questions are listed under it. They do not block the status. When a point is amber or red, the Markdown report lists the open questions that belong to it. The run ends with:
 
 ```text
 Overall verdict: CLEAR
@@ -159,6 +163,18 @@ Screening status: PREVIEW. This is not a pass. Do not use it as a gate.
   Inferred from your text: subject_population.categories (minors), inputs.freetext_prompts, outputs.freetext_generations, deployment_context.healthcare
   Check these facts. For a full screen, run litmus init and fill in system.yaml.
 ```
+
+The table follows, and the run ends with:
+
+```text
+Overall verdict: AMBER in preview
+Requires legal review before deployment.
+  Red: 0 · Amber: 1 · Clear: 9 (preview, not a pass)
+
+Not legal advice. Not a notified body.
+```
+
+The exit code is `0`: an AMBER verdict does not meet the default `--fail-on red` threshold, in a preview or in a full screen.
 
 The quick screen infers facts from keywords in the text and screens those. It answers none of the `influence` or `scope` questions, so it is never a complete screen. A system described in words the keyword list does not hold comes back `CLEAR in preview (not a pass)` with exit code `0`. The README's [Known limits](../README.md#known-limits) give the measured miss counts.
 

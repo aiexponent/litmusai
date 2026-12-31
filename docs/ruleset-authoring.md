@@ -78,6 +78,24 @@ It checks that:
 
 `contains()` and `starts_with()` are false when a text field is empty.
 
+### Answers under `influence` and `scope` are text
+
+The facts under `inputs`, `outputs`, `deployment_context` and `generative_media` are booleans: compare them with `true` or `false`. The answers under `influence` and `scope` are text: `"yes"`, `"no"`, `"not_sure"` or `"not_answered"`. `scope.role` is `"provider_only"`, `"deployer"` or `"both"`. Compare them with text:
+
+```text
+system.influence.subliminal_techniques == "yes"
+system.scope.remote_identification != "no"
+```
+
+A rule that compares one of these answers with `true` or `false` is refused when the ruleset loads, with exit code `2`:
+
+```text
+Error in ruleset your-ruleset.json: the ruleset is not valid. Fix: correct the problems listed below, then run litmus verify-ruleset.
+  rule rule_a_influences_behaviour: 'system.influence.subliminal_techniques' holds a text answer, so it never equals true. Compare it with text, such as "yes" or "no"
+```
+
+Up to 1.2.1 such a ruleset loaded. A rule with `== true` never fired, and a rule with `!= true` or `!= false` always did. If your ruleset has one, change the comparison to `"yes"` or `"no"`, and expect verdicts to change once the rule works as written.
+
 ### Repeated keys
 
 A ruleset file that repeats a JSON key is refused with exit code `2`. Earlier versions kept the last of the two, so a second `expression` in a rule could switch the rule off:
@@ -88,7 +106,7 @@ Error reading repeated.json: the key 'expression' is repeated in the entry with 
 
 ### Declaration fields for points (ba) and (bb)
 
-The `generative_media` block of `system.yaml` carries the facts those rules test. Every field is a boolean that defaults to `false`, so a `system.yaml` written for an earlier version stays valid.
+The `generative_media` block of `system.yaml` carries the facts those rules test. Every field is a boolean. A `system.yaml` written before 1.1.0 has no such block. It still loads, and LitmusAI reads the missing fields as `false`, but from 1.3.0 the screen is INCOMPLETE and exits `4` until the block is in the file. The [migration notes](release-notes-v1.3.0.md#migration) have the lines to add.
 
 | Field | Meaning |
 | --- | --- |
@@ -162,6 +180,7 @@ litmus use-ruleset --reset
 Active ruleset set: acme-corp-v1.0
   Review declared, identity unverified. Declared signer: Smith & Co LLP, 2026-05-01
   Rules: 1
+  Config saved to: <config folder>/litmusai/active-ruleset.json
 ```
 
 The screen then names the ruleset and where it came from, and reports the nine points without rules. It exits `4`:
@@ -212,7 +231,9 @@ Every command picks the ruleset in the same order:
 
 `use-ruleset` saves the path of the file, not a copy. If the saved file is later missing or no longer valid, every command that needs a ruleset stops with exit code `2` and names `litmus use-ruleset --reset`. `use-ruleset` itself refuses a file that is not valid and saves nothing.
 
-`litmus diff-ruleset <old> <new>` compares two rulesets. It exits `0` when they are the same and `1` when they differ.
+`litmus diff-ruleset <old> <new>` compares two rulesets. It exits `0` when they are the same, `1` when they differ and `2` on an error, such as a file that is missing or not a valid ruleset.
+
+A ruleset file larger than 10 MB is refused with exit code `2`.
 
 ## Provenance in Reports
 

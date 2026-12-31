@@ -1,6 +1,6 @@
 # LitmusAI 1.3.0
 
-Exit code `0` now means a complete screen that did not meet the threshold. Reference ruleset `ruleset-2024-1689-v1.2`, unchanged (UNREVIEWED: internal panel authored, no external lawyer review). Apache 2.0, AS IS. Not legal advice. Not a notified body.
+From a declaration file under `--fail-on red` or `amber`, exit code `0` now means a complete screen that did not meet the threshold. Reference ruleset `ruleset-2024-1689-v1.2`, unchanged (UNREVIEWED: internal panel authored, no external lawyer review). Apache 2.0, AS IS. Not legal advice. Not a notified body.
 
 This release has breaking changes. If LitmusAI gates a deployment for you, read [Migration](#migration) before you upgrade.
 
@@ -10,13 +10,14 @@ An independent review of the published 1.2.1 package found ways a screen could e
 
 1.3.0 fixes these, with one exception that it only labels: the quick screen (`--describe`) infers exactly what it did before. It is now called a preview.
 
-Verdicts did not change. We screened the 175 declarations in `verification/` with 1.2.1 and with 1.3.0: verdict, confidence, fired rules and input hash are the same in 175 of 175.
+Verdicts did not change on our test cases. We screened the 175 declarations in `verification/` with 1.2.1 and with 1.3.0: verdict, confidence, fired rules and input hash are the same in 175 of 175.
 
 ## Affected versions
 
 All eight releases on PyPI before this one: 1.0.0, 1.0.1, 1.1.0, 1.1.1, 1.1.2, 1.1.3, 1.2.0 and 1.2.1. They stay on PyPI and are not yanked.
 
 - Reproduced on each of the eight published packages: the untouched starter exits `0`; an unknown or uppercase `--fail-on` value exits `0` on a RED verdict; `litmus use-ruleset` does not change what `litmus screen` uses; the quick screen misses systems described in words outside its keyword list.
+- Reproduced on each of the eight: a fact that is left out of the file is read as `false` without a word.
 - Reproduced on 1.0.0, 1.1.3 and 1.2.1: a file passed together with `--describe` is ignored; a rule with a broken expression is skipped, and `litmus verify-ruleset` accepts the ruleset.
 - The "signature verified" wording is in the source of all eight.
 - The `influence` and `scope` questions exist only in 1.2.0 and 1.2.1.
@@ -27,19 +28,21 @@ If you gated a deployment with one of these versions, screen the same declaratio
 
 | Code | Meaning |
 |------|---------|
-| 0 | The screen is complete and the verdict is below the --fail-on threshold. This is not approval or legal clearance. |
+| 0 | No threshold was met. From a file under --fail-on red or amber, the screen is also complete. Under --describe or --fail-on none, exit 0 says nothing about completeness. This is not approval or legal clearance. |
 | 1 | The verdict met the --fail-on threshold. Get legal review before deployment. |
 | 2 | The command could not run as asked: bad input, option, ruleset or file, or a file in a batch failed. There is no result to rely on. |
 | 3 | `litmus verify`: the declared input does not match the hash in the report. |
 | 4 | The screen is incomplete: required answers are missing, or the ruleset has no rules for some points. No threshold was met. This is not a pass. |
 
-Exit 0 is weaker in three cases. `--fail-on none` exits 0 whatever the verdict or status. `--describe` can exit 0, but it is only a preview. The default `--fail-on red` exits 0 on AMBER, which still needs legal review and may rest on a `not_sure` answer; use `--fail-on amber` to stop on it. With a custom ruleset, "complete" means that every point has a rule, not that the rule is good. Gate on `summary.screening_status` being `complete` as well as the exit code.
+Exit 0 is weaker in four cases. `--fail-on none` exits 0 whatever the verdict or status. `--describe` can exit 0, but it is only a preview. The default `--fail-on red` exits 0 on AMBER, which still needs legal review and may rest on a `not_sure` answer; use `--fail-on amber` to stop on it. With a custom ruleset, "complete" means that every point has a rule, not that the rule is good. Gate on `summary.screening_status` being `complete` as well as the exit code.
+
+A required answer is one of three things: your own text in `name`, `purpose` and `system_description`, a value in the file for every fact under `inputs`, `outputs`, `deployment_context` and `generative_media`, and an answer to each of the five `influence` questions.
 
 Code `4` is new. When more than one code applies, `2` comes before `1`, and `1` before `4`: an incomplete screen whose verdict meets the threshold exits `1`, and its report still says incomplete.
 
 ## What changed, by finding
 
-The ids are those of the review.
+L01 to L13 are the review's ids. L14 to L16 are ids we added. L13, a user study and an accuracy test on cases labelled by counsel, is not part of this release.
 
 - **L01. `--fail-on` is checked.** It takes `red`, `amber` or `none`, in any letter case. Anything else exits `2`. In 1.2.1, `--fail-on redd` and `--fail-on RED` both exited `0` on a RED verdict.
 - **L02. `litmus screen` takes exactly one input.** A file together with `--describe`, neither of them, or a blank description exits `2`. In 1.2.1 the file was ignored when both were given.
@@ -58,10 +61,20 @@ The ids are those of the review.
 
 Also in this release:
 
+- **A fact that is not in the file makes the screen incomplete.** Every field under `inputs`, `outputs`, `deployment_context` and `generative_media` needs a value in the file. The status block names a missing one as `<field>: not in the file`, or `<block>: not in the file (all <n> facts)` for a whole block, and the run exits `4`. The screen still reads the fact as `false`, and says so. A clear point that rests on a missing fact has confidence `low`. Releases 1.0.0 to 1.2.1 read a missing fact as `false` in silence, so deleting the line that made a system red gave CLEAR and exit `0`.
+- The Markdown export lists a fact under "Declared facts" only when the file states it. A default is never listed.
 - A screen is incomplete when the ruleset has no rules for one of the ten points. The point shows `NOT SCREENED`.
 - A custom ruleset without a signature block is labelled "custom ruleset, no signature block". 1.2.1 said the AiExponent panel had authored it.
 - The rationale of a clear point says "on the declared facts". The penalty text names the lower limit for SMEs (Art. 99(6)).
 - Files are read and written as UTF-8 on every platform.
+- `litmus verify` reports a difference as `MISMATCH`. It said `TAMPERED`, which was wrong for an honest edit or for the wrong file. The exit code is still `3`.
+- A rule that compares an `influence` or `scope` answer with `true` or `false` is refused when the ruleset loads. Those answers are text.
+- A declaration larger than 1 MB is refused, and so is a ruleset or report larger than 10 MB.
+- A declaration with a character that changes the order text is shown in (U+202A to U+202E, U+2066 to U+2069) is refused, because such a character can hide an answer.
+- A name, purpose or description made only of characters that show nothing counts as blank.
+- When the verdict meets the threshold, the GitHub Action says so in the log before anything about the screening status.
+- `litmus diff-ruleset --help` gives the exit codes: `0` the rulesets are the same, `1` they differ, `2` error.
+- The `litmus init` template explains more of its fields, the two emotion fields among them.
 
 `CHANGELOG.md` has the full list.
 
@@ -71,15 +84,119 @@ Each item says which runs start to fail, why, and what to do.
 
 ### Runs that now exit 4
 
+**A declaration that leaves out a fact.** A declaration that leaves out a fact makes the screen incomplete. Every true or false fact under inputs, outputs, deployment_context and generative_media must be in the file. Releases 1.0.0 to 1.2.1 read a missing fact as false and did not say so. A file written before 1.1.0 lacks generative_media, inputs.social_behaviour_data and outputs.detrimental_treatment_unrelated_context. Add the lines below and set each one to what is true. Do not paste them unread: every false is an answer you give.
+
+Under `inputs:`, add:
+
+```yaml
+  social_behaviour_data: false        # conduct outside the service: social media, associations
+```
+
+Under `outputs:`, add:
+
+```yaml
+  detrimental_treatment_unrelated_context: false   # score used against the person elsewhere
+```
+
+At the top level, add:
+
+```yaml
+# Article 5(1)(ba) and (bb), inserted by Regulation (EU) 2026/1744 and
+# applicable from 2 December 2026. Leave everything false for a system
+# that does not generate or manipulate realistic images, video or audio.
+generative_media:
+  realistic_media_generation: false   # realistic images, video, audio or similar material
+  identifiable_persons: false         # outputs can depict identifiable real people
+  intimate_depictions_possible: false # intimate parts or sexual activity, without major modification
+  intimate_depictions_intended: false # that output is the system's purpose
+  minors_depictions_possible: false   # outputs can depict children in such material
+  manipulation_within_1b_only: false  # edits that neither increase exposure nor change the activity
+  safeguards:                         # each one: in place, in force and verifiable
+    consent_demonstrable: false       # explicit consent of each depicted person, collected and provable
+    intimate_output_prevention: false # filters, refusal training, guardrails against intimate outputs
+    csam_prevention: false            # measures against child sexual abuse material
+    misuse_correction: false          # abuse detection, notice and action, follow-up on circumvention
+    documented: false                 # the measures above are written down and testable
+```
+
+The `other` line of `inputs`, `outputs` and `deployment_context` counts too. Every `litmus init` template wrote it. If one of yours lacks it, add `other: null` to that block, or the text that belongs there.
+
+The status block names what is missing, so you can also screen the file once and add what it lists:
+
+```text
+Screening status: INCOMPLETE. This is not a pass.
+  The verdict below rests on partial answers. Still needed:
+    inputs.social_behaviour_data: not in the file
+    outputs.detrimental_treatment_unrelated_context: not in the file
+    generative_media: not in the file (all 11 facts)
+  A fact that is not in the file was read as false for this screen.
+  Fill these in, then screen again.
+```
+
+None of our 175 test declarations leaves out a fact, so this rule moves none of the figures below.
+
 **Any blank `influence` answer.** Any unanswered influence question now makes the screen incomplete, whatever ruleset you use. It exits 4 under --fail-on red or amber, or 1 if the threshold is met. Answer all five questions. If you do not know, answer "not_sure", not "no". Expect this to affect most existing files: 172 of our own 175 test declarations are now incomplete, and 112 of them move from exit 0 to exit 4 under the default --fail-on red.
 
 Under `--fail-on amber`, 60 of the 175 move from exit `0` to exit `4`. We measured both figures by screening `verification/declarations/` with 1.2.1 and with the 1.3.0 build. Verdicts are unchanged in 175 of 175.
 
 "Unanswered" means the value `not_answered`, or a question missing from the file. A question with nothing after the colon is bad input and exits `2`, as it did in 1.2.1.
 
-Do not answer `no` to make the gate pass. A `no` you cannot stand behind is worse than a blank, and `--fail-on none` switches the gate off.
+A file written before 1.2.0 has no `influence` block. Add this one at the top level and answer each question:
 
-**A blank or untouched declaration.** A blank or untouched name, purpose or system_description makes the screen incomplete. "Untouched" is the text `litmus init` writes. "Blank" is a value of spaces only. An empty value (`""`) exits `2`, as before.
+```yaml
+# Article 5(1)(a) and (b). Answer every question for every system, "yes",
+# "no" or "not_sure", from what the system does or can do, whether or not
+# anyone intends it. A system that does not influence what people decide
+# answers "no". "not_answered" means the question was not considered;
+# the screen is then incomplete, which is not a pass. What each answer does
+# to a verdict is in the README, not here, so answer the facts.
+influence:
+  # Stimuli a person cannot consciously perceive: flashed images, inaudible audio.
+  subliminal_techniques: not_answered
+  # Techniques that subvert a person's autonomy or free choice, or deceive them
+  # with false or misleading content. "yes" also when nobody intended it, for
+  # example behaviour the system learned in training; not for merely
+  # incidental behaviour that the provider has measures against.
+  manipulative_or_deceptive_techniques: not_answered
+  # Exploits a vulnerability due to age (children or older people), a
+  # disability, or a specific social or economic situation (for example
+  # extreme poverty). Other weak points, such as loneliness or emotional
+  # dependency, belong under manipulative_or_deceptive_techniques.
+  exploits_vulnerability: not_answered
+  # Has the objective or the effect (intent is not needed) of appreciably
+  # impairing people's ability to make an informed decision, so that they
+  # decide what they would not otherwise have decided.
+  materially_distorts_behaviour: not_answered
+  # That behaviour causes, or is reasonably likely to cause, significant
+  # physical, psychological or financial harm to them or to others.
+  significant_harm_likely: not_answered
+```
+
+A missing `scope` block does not make the screen incomplete. `litmus init --output new.yaml` writes a full starter if you want to copy that block too.
+
+Do not answer `no` to make the gate pass. A `no` you cannot stand behind is worse than a blank. `--fail-on none` is no fix either: it switches the gate off.
+
+**Finding the affected files.** `litmus portfolio <folder>` screens every declaration in a folder and shows `COMPLETE` or `INCOMPLETE` for each in its Status column. A shell loop does the same from a script. It prints the status of each file, or `error` when the file cannot be screened:
+
+```bash
+for f in systems/*.yaml; do
+  if litmus screen "$f" --fail-on none --output check.json --quiet 2>/dev/null; then
+    python3 -c 'import json,sys; print(json.load(open("check.json"))["summary"]["screening_status"], sys.argv[1])' "$f"
+  else
+    echo "error $f"
+  fi
+done
+```
+
+```text
+error systems/broken.yaml
+complete systems/invoice.yaml
+incomplete systems/old.yaml
+```
+
+`--fail-on none` is right here because the loop reads the status and gates nothing. Run `litmus screen` on a file by itself to see what it still needs.
+
+**A blank or untouched declaration.** A blank or untouched name, purpose or system_description makes the screen incomplete. "Untouched" is the text `litmus init` writes. "Blank" is a value of spaces only, or of characters that show nothing. An empty value (`""`) exits `2`, as before.
 
 **A ruleset with no rules for a point.** If your ruleset has no rule for one or more of the ten Article 5 points, every screen with it is incomplete and those points show `NOT SCREENED`. Add at least one rule for each point. A ruleset written before points (ba) and (bb) existed is the likely case.
 
@@ -93,6 +210,8 @@ Do not answer `no` to make the gate pass. A `no` you cannot stand behind is wors
 
 **A ruleset that repeats a JSON key.** Keep one of the two. 1.2.1 used the last one.
 
+**A custom rule that compares an `influence` or `scope` answer with `true` or `false`.** Those answers are text: `"yes"`, `"no"`, `"not_sure"` or `"not_answered"`. A rule such as `system.influence.subliminal_techniques == true` loaded in 1.2.1 and never fired; with `!=` it always fired. 1.3.0 refuses the ruleset and names the rule. Compare with text, `== "yes"` or `!= "no"`, and expect verdicts to change once the rule works as written.
+
 **A declaration that repeats a key, or uses a merge key, an anchor or an alias.** Write the fields out in full, and keep the value that is true. Put quotes around text that starts with `&` or `*`. The other refused forms are:
 
 - a key that is a block or a list;
@@ -102,6 +221,10 @@ Do not answer `no` to make the gate pass. A `no` you cannot stand behind is wors
 - a `!!binary` value, a `!!null` tag on text, or a type tag on a block or a list.
 
 The error names the line. YAML that a program writes in brace style on several lines is often refused; block style, the default of PyYAML, is not.
+
+**A declaration larger than 1 MB, or a ruleset or report larger than 10 MB.** Check that it is the right file.
+
+**A declaration with a character that changes the order text is shown in.** These are U+202A to U+202E and U+2066 to U+2069. The error names the line. Remove the character. The plain direction marks that Hebrew and Arabic text can need (U+200E, U+200F, U+061C) are accepted.
 
 **A saved ruleset whose file is gone or no longer valid.** Restore the file or run `litmus use-ruleset --reset`.
 
@@ -128,7 +251,7 @@ If you ever ran `litmus use-ruleset` with 1.2.1 or earlier, the selection is sti
   "counts": { "total": 3, "screened": 2, "errors": 1, "red": 1, "amber": 0, "clear": 1, "complete": 2, "incomplete": 0 },
   "files": [
     { "path": "clear.yaml", "status": "screened", "report": { } },
-    { "path": "docker-compose.yml", "status": "error", "error": "..." }
+    { "path": "docker-compose.yml", "status": "error", "error": { "message": "...", "fix": "...", "details": [] } }
   ]
 }
 ```
@@ -138,7 +261,7 @@ Read `.files[].report` where you read `.[]`. The block above shows the shape; `{
 ### SARIF
 
 - Only amber and red points are results. 1.2.1 wrote ten results for every screen, clear points included as level `note`, none with a location.
-- Every result has a file and a line.
+- Every result of a declaration screened with 1.3.0 has a file and a line. A preview, or a report from before 1.3, has no location unless you pass `--source-path`.
 - The verdict of every point, clear ones included, is in the run property `category_verdicts`, next to `screening_status` and `not_screened`.
 - A screen that is not complete, a preview, and a report from before 1.3 get one warning result, `litmusai/screening-status`.
 
@@ -153,14 +276,15 @@ A script that counts SARIF results, or looks for `note` results, needs a change.
 | `ruleset_legal_status: REVIEWED` | `ruleset_legal_status: REVIEW DECLARED` |
 | `diff-ruleset`: `signed` | `declared` |
 | `Overall verdict: CLEAR` on an incomplete screen | `Overall verdict: CLEAR on partial answers (not a pass)` |
+| `TAMPERED: input hash does not match.` | `MISMATCH: the declared input does not match the hash in the report.` |
 
-Reports written by 1.0.0 to 1.2.1 still load. Their status reads "not recorded", and Markdown and SARIF exports of them carry the new label.
+Reports written by 1.0.0 to 1.2.1 still load. Their status reads "not recorded", and Markdown and SARIF exports of them carry the new label. Read a 1.3 report with 1.3.0. Version 1.2.1 opens one, but shows CLEAR without the screening status.
 
 The Markdown export has a new layout. The terminal prints the status block before the table, and the ruleset source on every run. With `--quiet`, the ruleset line goes to stderr, and so does the status when it is not complete.
 
 ### GitHub Action
 
-Every released Action tag up to v1.2.1 installs the latest `litmus-screener` from PyPI. A workflow pinned to one of those tags gets 1.3.0 behaviour, exit code `4` included, as soon as 1.3.0 is on PyPI, without a change on your side.
+Every released Action tag up to v1.2.1 installs the latest `litmus-screener` from PyPI. On a GitHub-hosted runner, a workflow pinned to one of those tags gets 1.3.0 behaviour, exit code 4 included, as soon as 1.3.0 is on PyPI. Those tags have no screening-status output.
 
 Pin `@v1.3.0`:
 
@@ -172,6 +296,14 @@ Pin `@v1.3.0`:
 ```
 
 There is no moving `v1` tag. At `v1.3.0` the Action installs `litmus-screener==1.3.0`, and under `fail-on: red` and `amber` it fails unless the screening status is `complete`. Under `fail-on: none` it passes with a warning. An `output-format` other than `json` or `sarif` now fails the step; any other value used to mean `json`. Read the `verdict` output together with `screening-status`: "clear" alone is not a pass.
+
+When the verdict meets the threshold, the log now says so before anything about the status:
+
+```text
+::error::LitmusAI: the verdict is "red" and meets the fail-on threshold. Get legal review before deployment.
+```
+
+On a self-hosted runner that keeps files between jobs, pass `ruleset`, or add a step that fails unless the `ruleset-source` output is `bundled`. Without `ruleset`, the Action uses a ruleset saved on the runner with `litmus use-ruleset` if there is one.
 
 ### Packaging
 
@@ -185,7 +317,9 @@ The lowest supported typer version is 0.12.4 (was 0.12).
 - **Text inside a text field is not parsed.** `other: "dashboard, emotion_inferences: true"` is a note, and so is block text after `|` or `>`. Only the fields themselves are screened.
 - **Signatures are not cryptographically checked.** "Review declared" means the ruleset file contains a signature block naming a signer and a date. LitmusAI checks that the block is well formed. It does not check the signature, who the signer is, whether they are qualified, or whether they reviewed the rules. Confirm those with the signer before you rely on the ruleset.
 - **Every answer is self-declared.** `COMPLETE` means the required answers are present. LitmusAI did not check that they are true.
-- **Accuracy outside the test cases has not been measured.** The 175 cases are worked examples from the Commission's guidelines, not a sample of real systems. A user study is planned.
+- **Point (f) reads one field.** Only `outputs.emotion_inferences` is screened for emotion inference. A file that sets `inputs.emotional_state_inference` and leaves `outputs.emotion_inferences` at `false` comes back clear on point (f). Set both if your system infers emotions.
+- **An edited report can carry a changed point label.** `litmus export` and `litmus debug` print the label that the report file holds for each point. `litmus verify` covers the declared input only, so it does not notice a label that someone changed in the file.
+- **Accuracy outside the test cases has not been measured.** The 175 cases are worked examples from the Commission's guidelines (150) and from the recitals of Regulation (EU) 2026/1744 (25), not a sample of real systems. A user study is planned.
 
 ## Upgrade
 

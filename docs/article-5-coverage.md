@@ -61,7 +61,7 @@ Building or expanding facial recognition databases from untargeted internet or C
 ### 5.1.f: Emotion inference in workplace/education
 Inferring emotions in workplace or educational settings.
 
-**Triggers:** emotion inferences + workplace or education context (RED); emotion inference elsewhere, including healthcare (AMBER)
+**Triggers:** `outputs.emotion_inferences` + workplace or education context (RED); `outputs.emotion_inferences` elsewhere, including healthcare (AMBER). `inputs.emotional_state_inference` alone does not trigger point (f).
 **Outside the point:** `scope.emotions_of_workers_or_students: no` (only customers, patients or the public) clears it
 **Exception:** `scope.medical_or_safety_reasons: yes` gives AMBER for review
 

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.3.0] - Unreleased
 
-> **LitmusAI 1.3.0 ships with reference ruleset `ruleset-2024-1689-v1.2`, unchanged (UNREVIEWED: internal panel authored, no external lawyer review). Apache 2.0, AS IS.** This release closes findings L01 to L12 and L14 to L16 of an independent review of 1.2.1. Exit code 0 from a declaration file now means a complete screen below the threshold. Several changes break existing pipelines: read the migration section of `docs/release-notes-v1.3.0.md` before you upgrade. Verdicts are the same as 1.2.1 on all 175 verification cases.
+> **LitmusAI 1.3.0 ships with reference ruleset `ruleset-2024-1689-v1.2`, unchanged (UNREVIEWED: internal panel authored, no external lawyer review). Apache 2.0, AS IS.** This release addresses findings L01 to L12 of an independent review of 1.2.1, and three more that we track as L14 to L16. L13, a user study and an accuracy test on cases labelled by counsel, is not part of it. From a declaration file under --fail-on red or amber, exit code 0 now means a complete screen that did not meet the threshold. Several changes break existing pipelines: read the migration section of `docs/release-notes-v1.3.0.md` before you upgrade. Verdicts are the same as 1.2.1 on all 175 verification cases.
 
 ### Added
 
@@ -34,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The GitHub Action fails when no report is written, and when `output-format` is not `json` or `sarif`. Any other value used to mean `json`.
 - The release workflow checks the tag against the package version and `main`, gives write permissions to two jobs only and pins actions by commit.
 - **SARIF results have a location and are for amber and red points only.**
-  - Every result names the declaration, relative to the repository, and the line of the answer behind it, so code scanning can show it on a pull request.
+  - Every result of a declaration screened with 1.3.0 has a file and a line. A preview, or a report from before 1.3, has no location unless you pass --source-path. The file is named relative to the repository, so code scanning can show the result on a pull request.
   - Clear points are no longer results. Their verdicts are in the run property `category_verdicts`, next to `screening_status` and `not_screened`.
   - A screen that is not complete adds one warning, `litmusai/screening-status`, that names what is missing. Previews and reports from before 1.3 get it too.
 - **The Markdown export shows the evidence.** The screening status, the verdict, the ruleset and where it came from are at the top, then what is still open. Every amber or red point has a section with its rationale, rules, citations, declared facts, open questions and next steps. Text from a declaration or a ruleset prints as written and cannot add a line, a heading or a table row. The layout is new, so a script that reads the Markdown may need a change.
@@ -42,11 +42,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `--output` writes an object, no longer an array: `portfolio_version`, the `ruleset` used, `counts`, and one entry in `files` for every file, with its `path`, a `status` of `screened` or `error`, and the `report` or the `error`. Read `.files[].report` where you read `.[]`. The schema is in the package as `portfolio-report.schema.json`.
   - The table has a Status column, and the totals follow it. Files are in order of name.
   - The help text says that subfolders are not scanned and that the command applies no threshold.
-- **`litmus screen` exits 4 when the screen is incomplete** and `--fail-on` is `red` (the default) or `amber`, unless the threshold is met, which still exits 1. Exit 0 from a declaration file now means a complete screen below the threshold. `--fail-on none` still exits 0. Pipelines that passed with unanswered `influence` questions will now fail: answer all five questions. `not_sure` counts as an answer.
+- **`litmus screen` exits 4 when the screen is incomplete** and `--fail-on` is `red` (the default) or `amber`, unless the threshold is met, which still exits 1. From a declaration file under `--fail-on red` or `amber`, exit code 0 now means a complete screen that did not meet the threshold. `--fail-on none` still exits 0. Pipelines that passed with unanswered `influence` questions will now fail: answer all five questions. `not_sure` counts as an answer.
 - **A fact that is not in the file makes the screen incomplete.** Every field under `inputs`, `outputs`, `deployment_context` and `generative_media` needs a value in the file. Releases 1.0.0 to 1.2.1 read a missing fact as `false` and did not say so, so deleting the line that made a system red gave CLEAR.
   - The terminal, `--quiet`, Markdown, SARIF and `open_questions` in the JSON report name each missing fact. A whole missing block is one line, except in the JSON.
   - A missing fact is never listed under `declared_facts`. A clear point that rests on one has `low` confidence. Verdicts and input hashes do not change.
-  - A file written before 1.1.0 lacks `generative_media`, `inputs.social_behaviour_data` and `outputs.detrimental_treatment_unrelated_context`, and exits 4 until you add them. Set each one to what is true.
+  - A file written before 1.1.0 lacks `generative_media`, `inputs.social_behaviour_data` and `outputs.detrimental_treatment_unrelated_context`, and exits 4 until you add them. Set each one to what is true. The migration notes have the lines to add.
 - **`--fail-on` accepts `red`, `amber` or `none`, in any letter case, and refuses anything else** with exit code 2. A typing error used to switch the gate off.
 - **`litmus screen` takes exactly one input.** A file together with `--describe`, neither of them, or a blank description exits 2. The file used to be ignored when both were given.
 - The six files in `examples/` answer the `influence` questions and give every fact, so each is a complete screen. Their verdicts are the same.
@@ -97,11 +97,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Documentation
 
 - The README quick start goes from install to a complete screen and shows an incomplete one on the way. Its output is that of 1.3.0. It no longer screens the untouched `litmus init` starter as if that were a result. The terminal image, which showed output no release printed, is gone.
-- The exit code table has all five codes and the three cases in which exit 0 means less, in the README, `docs/ci-integration.md` and the Action's README.
+- The exit code table has all five codes and the four cases in which exit 0 means less, in the README, `docs/ci-integration.md` and the Action's README. The row for exit 0 says that it means a complete screen only from a file under `--fail-on red` or `amber`.
 - The README gives both quick-screen figures from the 175-case test: 27 of the 51 expected prohibitions came back clear on the point tested, and in 22 of those 27 the overall verdict was clear too.
 - The README says that 172 of the 175 test declarations leave an `influence` question unanswered, so 1.3.0 reports them as incomplete.
 - Two statements about the Regulation are corrected. The prohibitions in Article 5 have applied since 2 February 2025, and the penalty rules since 2 August 2025. The fine is up to EUR 35 000 000 or, for an undertaking, up to 7% of total worldwide annual turnover, whichever is higher, and for SMEs whichever is lower (Art. 99(3) and 99(6)).
-- `docs/ruleset-authoring.md` says that a ruleset needs rules for all ten points, and that a rule which can never give red or amber still counts as covering its point.
+- `docs/ruleset-authoring.md` says that a ruleset needs rules for all ten points, and that a rule which can never give red or amber still counts as covering its point. It also says that `influence` and `scope` answers are text, and that a file without the `generative_media` block is incomplete.
+- The README's comparison table of costs and turnaround times is gone. Its figures had no source. Four plain statements replace it.
+- The README no longer promises a result "in under 60 seconds" with "concrete remediation advice". A screen takes seconds once the declaration is filled in, and the next steps for an amber or red point end with legal review.
+- The README's architecture diagram no longer names a pre-commit hook or GitLab. Neither ships.
+- The README and `docs/article-5-coverage.md` name the field that point (f) reads, `outputs.emotion_inferences`.
+- The quick start says what to put in `version`, `provider`, `deployer` and `subject_population`, and its example sets `workplace: true` and the subject `other`, as the template comments ask.
+- The workflow in the README is the one in `docs/ci-integration.md`: the same trigger, permissions and file name, with `persist-credentials: false` on the checkout step. The SARIF workflow, with its upload step, is in the guide.
+- The CI command for other pipelines uses `--fail-on amber`. With `--fail-on red` and `--quiet`, an AMBER verdict left a green job and a silent log.
+- The migration notes give the lines to add to a file written before 1.1.0, an `influence` block for a file written before 1.2.0, and a loop that lists the incomplete files in a folder.
 
 ### Known limits
 
@@ -109,6 +117,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `not_sure` counts as an answer, so a screen can be complete and AMBER, and exit 0 under the default `--fail-on red`.
 - Text inside a text field, such as `other: "dashboard, emotion_inferences: true"`, is a note. It is not read as an answer.
 - A signature block in a custom ruleset is not checked.
+- A custom rule that can never give red or amber still counts as covering its point.
+- Point (f) reads `outputs.emotion_inferences` only. A file that sets `inputs.emotional_state_inference` and leaves `outputs.emotion_inferences` at `false` comes back clear on point (f).
+- `litmus export` and `litmus debug` print the point label that a report file holds. `litmus verify` covers the declared input only, so it does not notice a label that someone changed.
 - Accuracy on systems outside the 175 test cases has not been measured.
 
 ## [1.2.1] - 2026-11-03
