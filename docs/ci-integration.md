@@ -89,6 +89,13 @@ Screening status: INCOMPLETE. This is not a pass. Needed: outputs.emotion_infere
 
 `--quiet` does not print the verdict. The exit code and `summary.overall_verdict` in the report carry it. With `--fail-on red`, an AMBER verdict exits `0` and `--quiet` prints nothing about it, so the job is green and the log is silent. Use `--fail-on amber`, or read `summary.overall_verdict` from the report.
 
+A pipe hides the exit code unless the shell uses `set -o pipefail`. `litmus screen system.yaml --fail-on amber | tee screen.log` ends with the status of `tee`, which is `0`, so a red verdict does not stop the step. The safe form:
+
+```bash
+set -o pipefail
+litmus screen system.yaml --fail-on amber --output report.json | tee screen.log
+```
+
 The report is written on exit codes `0`, `1` and `4`. On exit code `2` no report is written, and the error says so.
 
 To accept only a complete screen in a script, read the status from the report as well as the exit code:

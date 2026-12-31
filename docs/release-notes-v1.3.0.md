@@ -2,6 +2,10 @@
 
 From a declaration file under `--fail-on red` or `amber`, exit code `0` now means a complete screen that did not meet the threshold. Reference ruleset `ruleset-2024-1689-v1.2`, unchanged (UNREVIEWED: internal panel authored, no external lawyer review). Apache 2.0, AS IS. Not legal advice. Not a notified body.
 
+Released on 31 December 2026.
+
+**If you use the GitHub Action and change nothing, this release still reaches you.** Every released Action tag before v1.3.0, v1.0.0 to v1.2.1, installs the latest `litmus-screener`. On a fresh runner, a workflow pinned to one of those tags runs 1.3.0 from the moment it is on PyPI, exit code 4 for an incomplete screen included. A job that passed with an incomplete declaration now fails under `fail-on: red` or `amber`. A runner that already has an older version installed keeps it. Pin the Action to `@v1.3.0` and complete the declaration; [Migration](#migration) says how.
+
 This release has breaking changes. If LitmusAI gates a deployment for you, read [Migration](#migration) before you upgrade.
 
 ## Why
@@ -325,6 +329,12 @@ The lowest supported typer version is 0.12.4 (was 0.12).
 - **`litmus verify` does not tell you the status of a file.** It compares the declared input with the hash in the report. A file with a fact line deleted can have the same hash as the full file, because a missing fact is read as `false`, and the status that `verify` prints is the one stored in the report. Screen the file again to know its status.
 - **An edited report can carry a changed point label.** `litmus export` and `litmus debug` print the label that the report file holds for each point. `litmus verify` covers the declared input only, so it does not notice a label that someone changed in the file.
 - **Accuracy outside the test cases has not been measured.** The 175 cases are worked examples from the Commission's guidelines (150) and from the recitals of Regulation (EU) 2026/1744 (25), not a sample of real systems. A user study is planned.
+
+## Known issues
+
+- **`litmus --help` fails with an old typer beside a new click.** With typer 0.12.4 together with click 8.2 or later, both inside the declared dependency ranges, `litmus --help` and usage errors exit `2` with an unexpected error. Screens are not affected. A default install resolves a current typer and is not affected. A fix is planned for 1.3.1.
+- **A custom rule that compares a true-or-false fact with text still loads and never fires.** `system.outputs.emotion_inferences == "yes"` passes `litmus verify-ruleset`, and the rule does not fire when the fact is `true`. Compare facts with `true` or `false`.
+- **Fourteen fact fields in the starter file have no comment yet.** They are `biometric`, `facial_images`, `scraped_internet_data`, `individual_scores`, `behaviour_predictions`, `criminal_risk_predictions`, `sensitive_attribute_classifications`, `freetext_generations`, `workplace`, `education`, `public_space`, `real_time_operation`, `law_enforcement_use` and `healthcare`.
 
 ## Upgrade
 

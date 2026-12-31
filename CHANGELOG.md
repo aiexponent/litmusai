@@ -5,7 +5,7 @@ All notable changes to LitmusAI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.3.0] - Unreleased
+## [1.3.0] - 2026-12-31
 
 > **LitmusAI 1.3.0 ships with reference ruleset `ruleset-2024-1689-v1.2`, unchanged (UNREVIEWED: internal panel authored, no external lawyer review). Apache 2.0, AS IS.** This release addresses findings L01 to L12 of an independent review of 1.2.1, and three more that we track as L14 to L16. L13, a user study and an accuracy test on cases labelled by counsel, is not part of it. From a declaration file under --fail-on red or amber, exit code 0 now means a complete screen that did not meet the threshold. Several changes break existing pipelines: read the migration section of `docs/release-notes-v1.3.0.md` before you upgrade. Verdicts are the same as 1.2.1 on all 175 verification cases.
 
@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **The GitHub Action installs `litmus-screener==1.3.0`,** its own release, instead of the latest one, and prints `litmus --version`.
+- **A workflow pinned to an Action tag before v1.3.0 gets 1.3.0 without a change on your side.** Each of those eight tags installs the latest `litmus-screener`, so on a fresh runner the workflow runs 1.3.0 from the moment it is on PyPI, exit code 4 for an incomplete screen included. Pin the Action to `@v1.3.0` and complete the declaration.
 - **Under `fail-on: red` and `amber` the GitHub Action fails unless the screening status is `complete`.** Under `none` it passes with a warning.
 - The GitHub Action fails when no report is written, and when `output-format` is not `json` or `sarif`. Any other value used to mean `json`.
 - The release workflow checks the tag against the package version and `main`, gives write permissions to two jobs only and pins actions by commit.
@@ -123,6 +124,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `litmus export` and `litmus debug` print the point label that a report file holds. `litmus verify` covers the declared input only, so it does not notice a label that someone changed.
 - `litmus verify` compares the declared input with the hash in the report. A file with a fact line deleted can have the same hash as the full file, and the status it prints is the one stored in the report.
 - Accuracy on systems outside the 175 test cases has not been measured.
+- With typer 0.12.4 together with click 8.2 or later, both inside the declared dependency ranges, `litmus --help` and usage errors exit `2` with an unexpected error. Screens are not affected. A default install resolves a current typer and is not affected. A fix is planned for 1.3.1.
 
 ## [1.2.1] - 2026-11-03
 

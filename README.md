@@ -47,6 +47,8 @@ Built by [AI Exponent LLC](https://aiexponent.com). Apache 2.0. Runs entirely of
 
 > **Upgrading from 1.2.1 or earlier?** From a declaration file under `--fail-on red` or `amber`, exit code `0` now means a complete screen below the threshold. Exit code `4` is new: the screen is incomplete. Expect most existing files to be incomplete at first: 172 of our own 175 test files are. State every fact and answer all five influence questions. If you do not know an influence answer, write `not_sure`, not `no`. Some runs that passed before will stop with `1`, `2` or `4`. Read the [migration notes](https://github.com/aiexponent/litmusai/blob/v1.3.0/docs/release-notes-v1.3.0.md#migration) before you upgrade a pipeline. Releases 1.0.0 to 1.2.1 could exit `0` on a screen that was not complete. The release notes say how.
 >
+> **Using the GitHub Action at a tag before v1.3.0?** Those tags install the latest `litmus-screener`, so on a fresh runner your workflow runs 1.3.0 from the moment it is on PyPI, exit code `4` included, without a change on your side. Pin the Action to `@v1.3.0` and complete the declaration.
+>
 > **Limits that remain in 1.3.0:**
 >
 > - **Every answer is self-declared.** LitmusAI checks that the required answers are present. It does not check that they are true, and `not_sure` counts as an answer.
@@ -149,7 +151,7 @@ What a missing line does depends on the line:
 
 - **Exit `4`, incomplete:** a fact under `inputs`, `outputs`, `deployment_context` or `generative_media`, the `other:` lines included, or an `influence` answer.
 - **Exit `2`, an error:** `name`, `version`, `provider`, `purpose`, `system_description`, `deployment_jurisdictions`, `output_consumed_in_eu` or `subject_population`. The bundled rules do not read `deployment_jurisdictions` or `output_consumed_in_eu`, but the file needs them.
-- **Optional:** `deployer`, `mitigations`, `metadata` and the `scope` block. A `scope` question that is not in the file is listed as an open question.
+- **Optional:** `deployer`, `mitigations`, `metadata` and the `scope` block. A `scope` question that is not in the file is listed as an open question, except `scope.role`, which is then read as `both`.
 
 The walk-through describes an invoice sorting tool. An accounts team uses it at work, its results are about invoices and not about people, and it influences nobody's decisions. These are the lines that change. Every other line of the starter stays as it is, `version`, `provider` and `deployer` included. Change these lines in place. Do not replace a whole block with the block below:
 
@@ -387,6 +389,7 @@ What this means in practice:
 - **A custom rule that never fires counts as covering its point.** LitmusAI checks that a ruleset has at least one rule for each Article 5 point. It does not check whether the rules are good. A rule that can never give red or amber still counts.
 - **Signatures are not cryptographically checked.** LitmusAI checks that a signature block is well formed, and reports say "review declared, identity unverified".
 - **An edited report can carry a changed point label.** `litmus export` and `litmus debug` print the label that the report file holds for each point. `litmus verify` covers the declared input only, so it does not notice a label that someone changed in the file.
+- **`litmus --help` fails with typer 0.12.4 beside click 8.2 or later.** It exits `2` with an unexpected error, and so do usage errors. Screens are not affected, and a default install is not affected. A fix is planned for 1.3.1.
 - **Accuracy on real systems has not been measured.** The 175 cases are worked examples, not a sample of real systems, and nobody has tested how users read the output. A user study is planned.
 
 ---
